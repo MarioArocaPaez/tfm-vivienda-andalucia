@@ -478,33 +478,19 @@ python src/limpieza.py
 
 El resultado es `data/procesado/fotocasa_andalucia_limpio.csv`. Para ejecutar después todo el modelado, ver «Ejecución completa» en la sección de modelado, o directamente `python src/ejecutar_todo.py --desde modelado`.
 
-## Metodología de análisis prevista
+## Metodología
 
-Tras la adquisición e integración de datos, el flujo metodológico del TFM contempla las siguientes etapas:
+El flujo completo, desde los datos descargados hasta el modelo final, se ejecuta con `src/ejecutar_todo.py` y sigue estas etapas:
 
-1. Control de calidad de los datos.
-2. Tratamiento de valores ausentes y posibles anomalías.
-3. Eliminación de duplicados.
-4. Homogeneización de variables y unidades.
-5. Integración con fuentes externas oficiales.
-6. Análisis exploratorio de datos.
-7. Ingeniería y selección de variables.
-8. Definición de conjuntos de entrenamiento, validación y prueba.
-9. Entrenamiento de modelos predictivos.
-10. Optimización de hiperparámetros.
-11. Evaluación comparativa de modelos.
-12. Interpretación de resultados.
+1. Integración de Fotocasa con MIVAU e INE por código de municipio (`enriquecer_fotocasa.py`).
+2. Limpieza con 11 reglas documentadas y umbrales centralizados (`limpieza.py`).
+3. Análisis exploratorio (notebook 01).
+4. Preprocesado común a todos los modelos y partición 80/20 estratificada por provincia, versionada en `data/procesado/particion.csv` (`preprocesado.py`).
+5. Comparación de regresión lineal, Random Forest, XGBoost, LightGBM y CatBoost, con hiperparámetros ajustados con Optuna (TPE, 40 pruebas) y validación cruzada en 5 particiones (`modelado.py`, notebook 02).
+6. Ampliación con variables de texto, geografía y renta, estudio de ablación, MLP y corrección por texto con un modelo de lenguaje (`variables_extra.py`, `ablacion_variables.py`, `embeddings_texto.py`, `redes_neuronales.py`, notebook 03).
+7. Modelo final con intervalos de predicción conformales, interpretabilidad con SHAP, análisis territorial y robustez con *bootstrap* (`modelo_final.py`, notebook 04).
 
-Entre los modelos inicialmente considerados se encuentran:
-
-- regresión lineal como baseline;
-- Random Forest;
-- XGBoost;
-- LightGBM;
-- CatBoost;
-- de forma opcional, una red neuronal multicapa (MLP).
-
-Para la optimización de hiperparámetros se contempla el uso de Optuna y para la interpretación de modelos se estudiará el uso de SHAP.
+Todas las decisiones (hiperparámetros, elección de modelo, incorporación de variables) se toman con validación cruzada sobre el conjunto de entrenamiento; el conjunto de prueba solo se usa para la evaluación final.
 
 ## Métricas de evaluación
 
@@ -517,23 +503,17 @@ Todas las métricas se calculan en la escala original del precio (euros), tras r
 
 La predicción en euros se obtiene como la exponencial de la predicción en logaritmo, que estima la mediana del precio condicionada a las variables.
 
-La selección del modelo final no dependerá únicamente del error predictivo. También se tendrá en cuenta la estabilidad del modelo, su capacidad de generalización y la interpretabilidad de los factores asociados al precio.
+El criterio de ajuste y de selección es el RMSE del logaritmo del precio en validación cruzada. Las diferencias entre modelos en el conjunto de prueba se contrastan con *bootstrap* pareado (2.000 remuestreos), y la incertidumbre de cada predicción se expresa con intervalos conformales del 80 % y el 90 %.
 
 ## Reproducibilidad
 
-Uno de los objetivos del proyecto es mantener la trazabilidad completa del proceso. Para ello se documentarán:
+- **Semillas fijas** en la partición, los pliegues de validación cruzada, Optuna y el entrenamiento de los modelos.
+- **Partición versionada:** `data/procesado/particion.csv` forma parte del repositorio y todos los experimentos la leen en lugar de volver a dividir los datos. Solo se regenera con `python src/preprocesado.py --regenerar-particion`.
+- **Parámetros en ficheros:** umbrales de limpieza (`UMBRALES` en `limpieza.py`), espacios de búsqueda y hiperparámetros elegidos (`espacios_busqueda.csv`, `hiperparametros.json`) y cuantiles conformales (`cuantiles_conformales.json`). Las tablas de la memoria se generan a partir de ellos.
+- **Versiones exactas** de todas las dependencias en `requirements.txt` (Python 3.11.5). Es necesario: con otras versiones o en otro sistema, XGBoost produce modelos ligeramente distintos con la misma semilla; LightGBM, el modelo final, da resultados idénticos.
+- **Figuras trazables:** los notebooks no entrenan modelos; leen los resultados guardados por los scripts y generan todas las figuras de `doc/figuras/`.
 
-- origen de cada fuente;
-- fecha de extracción o consulta;
-- variables utilizadas;
-- reglas de limpieza;
-- transformaciones realizadas;
-- criterios de exclusión;
-- estrategia de partición de los datos;
-- configuración de modelos e hiperparámetros;
-- métricas obtenidas.
-
-El código fuente se mantendrá versionado mediante Git.
+Lo único que no se puede reproducir de forma exacta es la extracción, porque el contenido de Fotocasa cambia cada día y los anuncios extraídos no se publican. Con unos datos de la misma estructura, `python src/ejecutar_todo.py` repite todo el análisis.
 
 ## Consideraciones y limitaciones
 
@@ -547,7 +527,7 @@ El proyecto presenta varias limitaciones que deben tenerse en cuenta al interpre
 - Las fuentes externas pueden presentar diferentes frecuencias temporales y niveles de agregación territorial.
 - El número de anuncios observados puede verse condicionado por la forma en que el portal carga y presenta sus resultados.
 
-Estas limitaciones serán documentadas y consideradas tanto en la preparación del conjunto de datos como en la discusión final del trabajo.
+A ellas se suman las que se derivan de los resultados: el modelo predice precios de **oferta**, no de cierre; mantiene una regresión hacia la media en los extremos de precio (sobrestima el quintil más barato en torno a un 13 % e infravalora el más caro en torno a un 11 %), y los intervalos de predicción cubren menos de lo nominal en esos extremos. Se discuten en detalle en la memoria.
 
 ## Uso responsable
 
@@ -590,3 +570,5 @@ Proyecto en desarrollo.
 - [x] Variables adicionales (texto, geografía, renta) y ablación.
 - [x] Redes neuronales: MLP y corrección por texto con un modelo de lenguaje.
 - [x] Explicaciones locales, análisis territorial, robustez estadística e intervalos de predicción.
+- [ ] Memoria (capítulos de métodos y resultados redactados; en revisión).
+- [ ] Demo interactiva del modelo.
