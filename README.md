@@ -297,6 +297,31 @@ python src/redes_neuronales.py                # ~3 min
 - **Corrección por texto:** mejora sobre todo las viviendas caras, cuyo sesgo pasa de −13,6 % a −11,1 %. En los tramos centrales la MdAPE empeora ligeramente.
 - **Limitación que persiste:** la regresión hacia la media se reduce, pero sigue siendo notable (en torno a ±12 % en los extremos). Depende de información que el anuncio no describe, como calidades, reformas o el margen de negociación.
 
+### Interpretabilidad y robustez del modelo final
+
+`src/modelo_final.py` construye el modelo final (LightGBM ampliado más la corrección por texto) y calcula **intervalos de predicción conformales** a partir de sus residuos fuera de muestra. Guarda también el modelo ajustado en `models/modelo_final.joblib`. `notebooks/04_interpretabilidad_y_robustez.ipynb` completa la evaluación:
+
+- **Explicaciones locales (SHAP):** descomposición de la predicción de viviendas concretas. Los mayores errores se dan en viviendas atípicas para su ubicación, que el modelo acerca al nivel de precios de su entorno.
+- **Diferencias territoriales:** los factores principales son comunes, pero en el interior pesa más el contexto municipal (actividad del mercado, población, renta) y en la costa la posición y la intensidad turística.
+- **Robustez estadística:** intervalos de confianza *bootstrap* de las métricas y comparación pareada entre modelos. La mejora del modelo final sobre el base es significativa (−7.877 € de MAE, IC 95 % [−11.093 ; −4.467]). LightGBM y XGBoost son estadísticamente indistinguibles.
+- **Intervalos de predicción:** cobertura en prueba del 79,6 % (nivel 80 %) y del 91,0 % (nivel 90 %). Para un piso, el intervalo del 80 % va de −25 % a +33 % del precio predicho; para una casa, de −32 % a +47 %.
+
+```bash
+python src/modelo_final.py   # ~1 min, no reentrena la búsqueda de hiperparámetros
+```
+
+### Ejecución completa
+
+`src/ejecutar_todo.py` ejecuta en orden todo el flujo, desde los datos de Fotocasa ya descargados hasta el modelo final (≈ 1,5–2 h en un portátil):
+
+```bash
+python src/ejecutar_todo.py --lista            # pasos disponibles
+python src/ejecutar_todo.py                    # todo
+python src/ejecutar_todo.py --desde ampliado   # reanudar desde un paso
+```
+
+La partición entrenamiento/prueba de referencia está versionada en `data/procesado/particion.csv`, de modo que los resultados son reproducibles. `python src/preprocesado.py` solo genera una partición nueva si se le pasa `--regenerar-particion`.
+
 ## Código de referencia
 
 La primera implementación del proceso de adquisición de datos se basó en el repositorio público de Rocío Benítez:
@@ -344,7 +369,9 @@ tfm-vivienda-andalucia/
 │   ├── modelado.py                   ajuste (Optuna) y evaluación de modelos
 │   ├── ablacion_variables.py         aportación de cada grupo de variables
 │   ├── embeddings_texto.py           representación del texto con un modelo de lenguaje
-│   └── redes_neuronales.py           MLP y corrección por texto
+│   ├── redes_neuronales.py           MLP y corrección por texto
+│   ├── modelo_final.py               modelo final e intervalos de predicción
+│   └── ejecutar_todo.py              ejecución completa del flujo
 │
 ├── data/                             (contenido excluido del repositorio)
 │   ├── provincias/                   listados provinciales
@@ -353,18 +380,20 @@ tfm-vivienda-andalucia/
 │   │   ├── mivau/                    Excel descargados del MIVAU
 │   │   ├── ine/                      Excel descargados del INE (renta/: ADRH)
 │   │   └── geo/                      línea de costa (sí se versiona)
-│   └── procesado/                    salidas de src/
+│   └── procesado/                    salidas de src/ (particion.csv sí se versiona)
 │
 ├── notebooks/
 │   ├── 01_analisis_exploratorio.ipynb
 │   ├── 02_modelado.ipynb
-│   └── 03_mejora_variables.ipynb
+│   ├── 03_mejora_variables.ipynb
+│   └── 04_interpretabilidad_y_robustez.ipynb
 │
 ├── doc/                              memoria del TFM (LaTeX)
 │   └── figuras/
 │       ├── eda/                      figuras del análisis exploratorio
 │       ├── modelado/                 figuras de resultados y explicabilidad
-│       └── mejora/                   figuras del modelo ampliado
+│       ├── mejora/                   figuras del modelo ampliado
+│       └── robustez/                 explicaciones locales, territorio, intervalos
 ├── models/                           modelos entrenados (excluidos del repositorio)
 ├── .gitignore
 ├── requirements.txt
@@ -447,7 +476,7 @@ python src/enriquecer_fotocasa.py
 python src/limpieza.py
 ```
 
-El resultado es `data/procesado/fotocasa_andalucia_limpio.csv`.
+El resultado es `data/procesado/fotocasa_andalucia_limpio.csv`. Para ejecutar después todo el modelado, ver «Ejecución completa» en la sección de modelado, o directamente `python src/ejecutar_todo.py --desde modelado`.
 
 ## Metodología de análisis prevista
 
@@ -560,3 +589,4 @@ Proyecto en desarrollo.
 - [x] Entrenamiento, evaluación e interpretación de modelos.
 - [x] Variables adicionales (texto, geografía, renta) y ablación.
 - [x] Redes neuronales: MLP y corrección por texto con un modelo de lenguaje.
+- [x] Explicaciones locales, análisis territorial, robustez estadística e intervalos de predicción.

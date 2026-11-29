@@ -2,6 +2,8 @@
 # Datos: no se publican (ver README, "Datos no incluidos")
 # ---------------------------------------------------------------
 data/**/*.csv
+# Excepción: partición entrenamiento/prueba de referencia (solo identificadores)
+!data/procesado/particion.csv
 data/**/*.json
 data/**/*.jsonl
 data/**/*.parquet

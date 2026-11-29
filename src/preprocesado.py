@@ -118,7 +118,14 @@ def preparar(con_anuncio=False, regenerar_particion=False, grupos=()):
 
 
 if __name__ == "__main__":
-    X_train, X_test, y_train, y_test, ctx = preparar(regenerar_particion=True)
+    # La partición de referencia del trabajo está versionada en data/procesado/particion.csv.
+    # Solo se regenera si se pide explícitamente (cambiaría todos los resultados).
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--regenerar-particion", action="store_true",
+                    help="crear una partición nueva (sustituye la de referencia del trabajo)")
+    args = ap.parse_args()
+    X_train, X_test, y_train, y_test, ctx = preparar(regenerar_particion=args.regenerar_particion)
     print(f"Entrenamiento: {len(X_train):,} | prueba: {len(X_test):,} | variables: {X_train.shape[1]}")
     print("Ausentes en entrenamiento (%):",
           (X_train.isna().mean() * 100).round(1)[lambda s: s > 0].to_dict())
