@@ -388,12 +388,18 @@ tfm-vivienda-andalucia/
 │   ├── 03_mejora_variables.ipynb
 │   └── 04_interpretabilidad_y_robustez.ipynb
 │
-├── doc/                              memoria del TFM (LaTeX)
-│   └── figuras/
-│       ├── eda/                      figuras del análisis exploratorio
-│       ├── modelado/                 figuras de resultados y explicabilidad
-│       ├── mejora/                   figuras del modelo ampliado
-│       └── robustez/                 explicaciones locales, territorio, intervalos
+├── doc/
+│   ├── figuras/                      generadas por los notebooks (única copia)
+│   │   ├── eda/                      figuras del análisis exploratorio
+│   │   ├── modelado/                 figuras de resultados y explicabilidad
+│   │   ├── mejora/                   figuras del modelo ampliado
+│   │   └── robustez/                 explicaciones locales, territorio, intervalos
+│   └── memoria/                      memoria del TFM (LaTeX, plantilla TFUOC)
+│       ├── TFM_Mario_Aroca.tex       documento principal (lee las figuras de doc/figuras/)
+│       ├── bibliografia.bib
+│       ├── diagrama_bloques.tex      diagrama TikZ del flujo de trabajo
+│       ├── TFUOC.cls                 clase de la UOC
+│       └── logos/, licenc/           imágenes que usa la plantilla
 ├── models/                           modelos entrenados (excluidos del repositorio)
 ├── .gitignore
 ├── requirements.txt
@@ -509,7 +515,7 @@ El criterio de ajuste y de selección es el RMSE del logaritmo del precio en val
 
 - **Semillas fijas** en la partición, los pliegues de validación cruzada, Optuna y el entrenamiento de los modelos.
 - **Partición versionada:** `data/procesado/particion.csv` forma parte del repositorio y todos los experimentos la leen en lugar de volver a dividir los datos. Solo se regenera con `python src/preprocesado.py --regenerar-particion`.
-- **Parámetros en ficheros:** umbrales de limpieza (`UMBRALES` en `limpieza.py`), espacios de búsqueda y hiperparámetros elegidos (`espacios_busqueda.csv`, `hiperparametros.json`) y cuantiles conformales (`cuantiles_conformales.json`). Las tablas de la memoria se generan a partir de ellos.
+- **Parámetros en ficheros:** umbrales de limpieza (`UMBRALES` en `limpieza.py`), espacios de búsqueda y hiperparámetros elegidos (`espacios_busqueda.csv`, `hiperparametros.json`) y cuantiles conformales (`cuantiles_conformales.json`). Las cifras de las tablas de la memoria proceden de ellos.
 - **Versiones exactas** de todas las dependencias en `requirements.txt` (Python 3.11.5). Es necesario: con otras versiones o en otro sistema, XGBoost produce modelos ligeramente distintos con la misma semilla; LightGBM, el modelo final, da resultados idénticos.
 - **Figuras trazables:** los notebooks no entrenan modelos; leen los resultados guardados por los scripts y generan todas las figuras de `doc/figuras/`.
 

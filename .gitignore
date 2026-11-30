@@ -29,21 +29,24 @@ venv/
 .ipynb_checkpoints/
 
 # ---------------------------------------------------------------
-# LaTeX (doc/): se versionan solo las fuentes
+# LaTeX (doc/memoria/): se versionan solo las fuentes
 # ---------------------------------------------------------------
-doc/*.aux
-doc/*.bbl
-doc/*.blg
-doc/*.log
-doc/*.out
-doc/*.toc
-doc/*.lof
-doc/*.lot
-doc/*.fls
-doc/*.fdb_latexmk
-doc/*.synctex.gz
-doc/*.bcf
-doc/*.run.xml
+doc/**/*.aux
+doc/**/*.bbl
+doc/**/*.blg
+doc/**/*.log
+doc/**/*.out
+doc/**/*.toc
+doc/**/*.lof
+doc/**/*.lot
+doc/**/*.fls
+doc/**/*.fdb_latexmk
+doc/**/*.synctex.gz
+doc/**/*.synctex(busy)
+doc/**/*.bcf
+doc/**/*.run.xml
+# El PDF compilado se entrega en la UOC; no se versiona
+doc/memoria/*.pdf
 
 # ---------------------------------------------------------------
 # Sistema / editores

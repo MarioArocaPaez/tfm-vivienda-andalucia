@@ -1,0 +1,57 @@
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+    node distance=0.55cm and 0.55cm,
+    bloque/.style={rectangle, rounded corners=3pt, draw=azulTFM, fill=azulTFM!8, thick,
+                   text width=2.9cm, minimum height=1.55cm, align=center, font=\footnotesize},
+    fuente/.style={bloque, draw=grisTFM, fill=grisTFM!8},
+    final/.style={bloque, draw=naranjaTFM, fill=naranjaTFM!12},
+    flecha/.style={-{Stealth[length=2.2mm]}, thick, draw=grisTFM},
+    fase/.style={font=\footnotesize\bfseries, text=grisTFM, anchor=south west}
+]
+% --- Fase 1: datos
+\node[fuente] (fotocasa) {\textbf{Fotocasa}\\ listados, fichas de detalle y capitales};
+\node[fuente, below=of fotocasa] (oficiales) {\textbf{Fuentes oficiales}\\ MIVAU, INE (población y renta), línea de costa};
+\coordinate (medio) at ($(fotocasa.east)!0.5!(oficiales.east)$);
+\node[bloque, right=0.9cm of medio, anchor=west] (integracion) {\textbf{Integración}\\ unión por código INE del municipio};
+\node[bloque, right=of integracion] (limpieza) {\textbf{Limpieza}\\ 11 reglas \\ 6.763 viviendas};
+\node[bloque, right=of limpieza] (eda) {\textbf{Análisis}\\ \textbf{exploratorio}\\ distribuciones, territorio, relaciones};
+% --- Fase 2: modelado
+\node[bloque, below=2.2cm of oficiales] (prep) {\textbf{Preparación}\\ variables, log(precio), partición 80/20};
+\node[bloque, right=of prep] (modelos) {\textbf{Modelos}\\ lineal, RF,\\ XGBoost, LightGBM,\\ CatBoost};
+\node[bloque, right=of modelos] (optuna) {\textbf{Ajuste}\\ Optuna (TPE) con validación cruzada};
+\node[bloque, right=of optuna] (eval) {\textbf{Evaluación}\\ métricas en euros, segmentos, SHAP};
+\node[bloque, right=of eval] (mejora) {\textbf{Ampliación}\\ texto, geografía, renta, redes neuronales};
+% --- Fase 3: resultado
+\node[final, below=2.2cm of optuna] (final) {\textbf{Modelo final}\\ LightGBM + corrección por texto};
+\node[final, right=of final] (robustez) {\textbf{Robustez}\\ \textit{bootstrap} e intervalos\\ de predicción};
+\node[final, right=of robustez] (interp) {\textbf{Interpretación}\\ explicaciones locales y territorio};
+% --- flechas
+\draw[flecha] (fotocasa.east) -- (integracion.west);
+\draw[flecha] (oficiales.east) -- (integracion.west);
+\draw[flecha] (integracion) -- (limpieza);
+\draw[flecha] (limpieza) -- (eda);
+\coordinate (g1) at ($(oficiales.south)!0.42!(prep.north)$);
+\draw[flecha] (eda.south) -- (eda.south |- g1) -- (prep.north |- g1) -- (prep.north);
+\draw[flecha] (prep) -- (modelos);
+\draw[flecha] (modelos) -- (optuna);
+\draw[flecha] (optuna) -- (eval);
+\draw[flecha] (eval) -- (mejora);
+\coordinate (g2) at ($(mejora.south)!0.42!(final.north)$);
+\draw[flecha] (mejora.south) -- (mejora.south |- g2) -- (final.north |- g2) -- (final.north);
+\draw[flecha] (final) -- (robustez);
+\draw[flecha] (robustez) -- (interp);
+% --- fondos de fase
+\begin{scope}[on background layer]
+\node[fill=grisTFM!4, rounded corners=6pt, inner sep=7pt, fit=(fotocasa)(oficiales)(eda)] (f1) {};
+\node[fill=grisTFM!4, rounded corners=6pt, inner sep=7pt, fit=(prep)(mejora)] (f2) {};
+\node[fill=grisTFM!4, rounded corners=6pt, inner sep=7pt, fit=(final)(interp)] (f3) {};
+\end{scope}
+\node[fase] at (f1.north west) {1. Datos};
+\node[fase, anchor=south east] at (f2.north east) {2. Modelado y evaluación};
+\node[fase, anchor=south east] at (f3.north east) {3. Modelo final};
+\end{tikzpicture}}
+\caption{Diagrama de bloques del trabajo. Cada bloque corresponde a uno o varios scripts de la carpeta \texttt{src/} o a un notebook del repositorio.}
+\label{fig:diagrama_bloques}
+\end{figure}
