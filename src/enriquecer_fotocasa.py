@@ -42,11 +42,13 @@ import pandas as pd
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PROCESADO = os.path.join(RAIZ, "data", "procesado")
 
-args = sys.argv[1:] + [None] * 4
-FOTOCASA_CSV = args[0] or os.path.join(PROCESADO, "fotocasa_andalucia_combinado.csv")
-INE_DIR = args[1] or os.path.join(RAIZ, "data", "externos", "ine")
-MIVAU_DIR = args[2] or PROCESADO
-SALIDA = args[3] or PROCESADO
+# Rutas por defecto; main() las sustituye por las que se pasen en la línea de comandos.
+# (Se leen en main() y no al importar, para que otros módulos, como predecir.py,
+# puedan importar las funciones de carga sin que les afecten sus propios argumentos.)
+FOTOCASA_CSV = os.path.join(PROCESADO, "fotocasa_andalucia_combinado.csv")
+INE_DIR = os.path.join(RAIZ, "data", "externos", "ine")
+MIVAU_DIR = PROCESADO
+SALIDA = PROCESADO
 
 PROV_COD = {"04": "Almería", "11": "Cádiz", "14": "Córdoba", "18": "Granada",
             "21": "Huelva", "23": "Jaén", "29": "Málaga", "41": "Sevilla"}
@@ -123,6 +125,10 @@ def cargar_mivau_provincial(ultimos):
 
 
 def main():
+    global FOTOCASA_CSV, INE_DIR, MIVAU_DIR, SALIDA
+    args = sys.argv[1:] + [None] * 4
+    FOTOCASA_CSV, INE_DIR = args[0] or FOTOCASA_CSV, args[1] or INE_DIR
+    MIVAU_DIR, SALIDA = args[2] or MIVAU_DIR, args[3] or SALIDA
     os.makedirs(SALIDA, exist_ok=True)
     ine = cargar_ine()
     miv, ultimos, sin_codigo = cargar_mivau_municipal(ine)

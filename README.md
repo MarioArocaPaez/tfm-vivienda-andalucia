@@ -310,6 +310,28 @@ python src/redes_neuronales.py                # ~3 min
 python src/modelo_final.py   # ~1 min, no reentrena la búsqueda de hiperparámetros
 ```
 
+### Predicción de nuevas viviendas
+
+`src/predecir.py` usa el modelo final para estimar el precio de oferta de cualquier vivienda andaluza a partir de los datos de su anuncio. Solo hay que indicar las características de la vivienda; el contexto municipal (INE, MIVAU, renta), las distancias, los indicadores de texto y la corrección por texto se calculan igual que en el entrenamiento. Devuelve el precio estimado, los intervalos de predicción del 80 % y el 90 % y los factores que más pesan en la estimación (SHAP).
+
+```bash
+python src/predecir.py ejemplos/viviendas.json              # una vivienda (objeto JSON) o varias (lista)
+python src/predecir.py ejemplos/viviendas.json --sin-texto  # sin el modelo de lenguaje
+```
+
+```python
+from predecir import Predictor
+p = Predictor()
+r = p.predecir({"provincia": "Sevilla", "municipio": "Dos Hermanas", "tipo_vivienda": "piso",
+                "superficie_m2": 95, "habitaciones": 3, "banos": 2,
+                "latitud": 37.2836, "longitud": -5.9209, "piscina": True})
+r["precio"], r["intervalo_80"], r["factores"]
+```
+
+Datos obligatorios: `provincia`, `municipio` y `superficie_m2`. Las coordenadas son muy recomendables. El resto (habitaciones, baños, planta, antigüedad en años o con la categoría del portal, estado, orientación, equipamiento, título y descripción) es opcional; lo que no se indica se trata como en un anuncio que no lo informa. Si el municipio no estaba en la muestra de entrenamiento, el resultado lleva un aviso de extrapolación.
+
+Se ha comprobado que, aplicado a los anuncios del conjunto de prueba, reproduce exactamente las variables y las predicciones de `modelo_final.py`. Necesita el modelo entrenado (`models/modelo_final.joblib`) y las fuentes oficiales descargadas en `data/externos/`; la corrección por texto requiere además `sentence-transformers`.
+
 ### Ejecución completa
 
 `src/ejecutar_todo.py` ejecuta en orden todo el flujo, desde los datos de Fotocasa ya descargados hasta el modelo final (≈ 1,5–2 h en un portátil):
@@ -371,7 +393,11 @@ tfm-vivienda-andalucia/
 │   ├── embeddings_texto.py           representación del texto con un modelo de lenguaje
 │   ├── redes_neuronales.py           MLP y corrección por texto
 │   ├── modelo_final.py               modelo final e intervalos de predicción
+│   ├── predecir.py                   predicción de nuevas viviendas con el modelo final
 │   └── ejecutar_todo.py              ejecución completa del flujo
+│
+├── ejemplos/
+│   └── viviendas.json                viviendas de ejemplo para predecir.py
 │
 ├── data/                             (contenido excluido del repositorio)
 │   ├── provincias/                   listados provinciales

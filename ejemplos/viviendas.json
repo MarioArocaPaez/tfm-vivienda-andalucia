@@ -1,0 +1,40 @@
+[
+  {
+    "provincia": "Sevilla",
+    "municipio": "Dos Hermanas",
+    "tipo_vivienda": "piso",
+    "superficie_m2": 95,
+    "habitaciones": 3,
+    "banos": 2,
+    "planta_num": 2,
+    "antiguedad": "20 a 30 años",
+    "estado": "Bien",
+    "latitud": 37.2836,
+    "longitud": -5.9209,
+    "ascensor": true,
+    "aire_acondicionado": true,
+    "parking": true,
+    "piscina": true,
+    "titulo": "Piso de tres dormitorios con garaje y piscina comunitaria",
+    "descripcion": "Piso de 95 m2 en urbanización cerrada con piscina comunitaria, plaza de garaje y trastero. Tres dormitorios, dos baños, cocina independiente y terraza. Cerca de colegios y del metro."
+  },
+  {
+    "provincia": "Málaga",
+    "municipio": "Marbella",
+    "tipo_vivienda": "casa",
+    "superficie_m2": 320,
+    "superficie_terreno_m2": 900,
+    "habitaciones": 5,
+    "banos": 4,
+    "antiguedad_anos": 15,
+    "estado": "Muy bien",
+    "latitud": 36.5101,
+    "longitud": -4.8825,
+    "piscina": true,
+    "jardin": true,
+    "parking": true,
+    "aire_acondicionado": true,
+    "titulo": "Villa con vistas al mar y piscina",
+    "descripcion": "Villa de lujo con vistas al mar, piscina privada y jardín. Cinco dormitorios en suite, cocina equipada y garaje para dos coches. A cinco minutos de la playa y de los campos de golf."
+  }
+]
