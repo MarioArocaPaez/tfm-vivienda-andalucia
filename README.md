@@ -332,6 +332,16 @@ Datos obligatorios: `provincia`, `municipio` y `superficie_m2`. Las coordenadas 
 
 Se ha comprobado que, aplicado a los anuncios del conjunto de prueba, reproduce exactamente las variables y las predicciones de `modelo_final.py`. Necesita el modelo entrenado (`models/modelo_final.joblib`) y las fuentes oficiales descargadas en `data/externos/`; la corrección por texto requiere además `sentence-transformers`.
 
+### Mapa interactivo de las predicciones
+
+`src/mapa_predicciones.py` genera un mapa de Andalucía con todas las viviendas de la muestra coloreadas según el error del modelo final (sobrestimadas, infravaloradas o con error inferior al 10 %). Al pulsar una vivienda se muestran sus datos, el precio real, el predicho y el intervalo del 80 %, y se puede filtrar por provincia, tipo de vivienda y conjunto. Todas las predicciones son fuera de muestra: la del modelo final para el conjunto de prueba y la de validación cruzada para el de entrenamiento.
+
+```bash
+python src/mapa_predicciones.py   # -> data/procesado/resultados/modelo_final/mapa_predicciones.html
+```
+
+El mapa contiene los anuncios extraídos, que no se publican, así que se genera en local y git lo ignora.
+
 ### Ejecución completa
 
 `src/ejecutar_todo.py` ejecuta en orden todo el flujo, desde los datos de Fotocasa ya descargados hasta el modelo final (≈ 1,5–2 h en un portátil):
@@ -394,6 +404,7 @@ tfm-vivienda-andalucia/
 │   ├── redes_neuronales.py           MLP y corrección por texto
 │   ├── modelo_final.py               modelo final e intervalos de predicción
 │   ├── predecir.py                   predicción de nuevas viviendas con el modelo final
+│   ├── mapa_predicciones.py          mapa interactivo de precio real frente a predicho
 │   └── ejecutar_todo.py              ejecución completa del flujo
 │
 ├── ejemplos/

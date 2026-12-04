@@ -12,6 +12,8 @@ data/**/*.xls
 data/**/*.XLS
 data/**/*.log
 data/**/*.tmp
+# Mapa de predicciones: contiene los anuncios (se genera en local con src/mapa_predicciones.py)
+data/**/*.html
 
 data/provincias/checkpoints/
 data/provincias/estados/
