@@ -17,14 +17,23 @@ así que se genera en local, en una carpeta que git ignora. Se abre con cualquie
 navegador (necesita conexión para cargar el mapa base).
 
 Uso, desde la raíz del repositorio (después de python src/modelo_final.py):
-    python src/mapa_predicciones.py
+    python src/mapa_predicciones.py            # genera el mapa
+    python src/mapa_predicciones.py --servir   # lo genera y lo sirve en la red local
+
+Móvil: en Android se puede abrir el HTML directamente, pero el iPhone lo muestra con
+su previsualizador, que no ejecuta JavaScript, y sale en blanco. Con --servir el mapa
+se sirve desde este ordenador a la red wifi local y se abre en Safari con la dirección
+que se indica (móvil y ordenador en la misma wifi). Los datos no salen de la red local.
 
 Salida:
     data/procesado/resultados/modelo_final/mapa_predicciones.html
 """
 
+import argparse
+import http.server
 import json
 import os
+import socket
 import sys
 
 import numpy as np
@@ -80,7 +89,7 @@ PLANTILLA = r"""<!DOCTYPE html>
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Predicciones del modelo final · Vivienda en Andalucía</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -88,7 +97,7 @@ PLANTILLA = r"""<!DOCTYPE html>
   :root { --azul:#2A78D6; --naranja:#EB6834; --gris:#9A9893; --texto:#1F1E1C; --suave:#6B6964; --borde:#E4E2DD; }
   * { box-sizing: border-box; }
   html, body { margin:0; height:100%; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color:var(--texto); }
-  #mapa { position:absolute; inset:0; }
+  #mapa { position:fixed; inset:0; }
   .panel { position:absolute; z-index:1000; top:12px; left:12px; width:300px; max-height:calc(100% - 24px); overflow:auto;
            background:#fff; border:1px solid var(--borde); border-radius:10px; padding:14px 16px; box-shadow:0 2px 10px rgba(0,0,0,.08); }
   h1 { font-size:15px; margin:0 0 4px; }
@@ -115,13 +124,38 @@ PLANTILLA = r"""<!DOCTYPE html>
   .barra { position:relative; height:8px; background:#F1F0EC; border-radius:4px; margin:10px 0 4px; }
   .barra .int { position:absolute; top:0; bottom:0; background:#D6E6F8; border-radius:4px; }
   .barra .marca { position:absolute; top:-3px; width:3px; height:14px; border-radius:2px; }
-  .barra-leyenda { font-size:11px; color:var(--suave); display:flex; justify-content:space-between; }
+  .barra-leyenda { font-size:11px; color:var(--suave); display:flex; justify-content:space-between; gap:8px; }
+  .cabecera { display:flex; align-items:flex-start; justify-content:space-between; gap:8px; }
+  #plegar, #mini { display:none; }
+
+  /* Móvil: el panel pasa a ser una hoja inferior que se despliega con un botón */
+  @media (max-width: 700px) {
+    .panel { top:auto; left:0; right:0; bottom:0; width:auto; max-height:72%; border-radius:14px 14px 0 0;
+             border-width:1px 0 0; padding:10px 16px calc(12px + env(safe-area-inset-bottom));
+             box-shadow:0 -2px 12px rgba(0,0,0,.12); }
+    .panel:not(.abierto) .contenido { display:none; }
+    .panel::before { content:""; display:block; width:36px; height:4px; border-radius:2px; background:var(--borde); margin:0 auto 8px; }
+    h1 { font-size:15px; }
+    #mini { display:block; font-size:12px; color:var(--suave); margin-top:2px; font-variant-numeric: tabular-nums; }
+    #plegar { display:block; flex:none; padding:7px 12px; font-size:13px; border:1px solid var(--borde); border-radius:16px;
+              background:#fff; color:var(--texto); }
+    .sub { margin-top:8px; }
+    select { font-size:16px; padding:8px; }           /* 16 px evita el zoom automático de iOS al tocar */
+    .botones button { font-size:14px; padding:9px 4px; }
+    .ficha { min-width:0; font-size:14px; }
+    .leaflet-popup-content { max-width:calc(100vw - 80px); }
+    .leaflet-control-zoom { display:none; }           /* en móvil se usa el gesto de pellizcar */
+  }
 </style>
 </head>
 <body>
 <div id="mapa"></div>
-<div class="panel">
-  <h1>Precio real frente a precio predicho</h1>
+<div class="panel" id="panel">
+  <div class="cabecera">
+    <div><h1>Precio real frente a precio predicho</h1><div id="mini"></div></div>
+    <button id="plegar" aria-expanded="false">Filtros</button>
+  </div>
+  <div class="contenido">
   <p class="sub">Modelo final (LightGBM ampliado con corrección por texto). Todas las predicciones son fuera de muestra. Pulsa una vivienda para ver sus datos.</p>
   <label for="f-prov">Provincia</label>
   <select id="f-prov"></select>
@@ -139,6 +173,7 @@ PLANTILLA = r"""<!DOCTYPE html>
     <div><span class="punto" style="background:var(--azul)"></span>Infravalorada (predicho &lt; real en más de un 10 %)</div>
   </div>
   <div class="resumen" id="resumen"></div>
+  </div>
 </div>
 <script>
 const D = __DATOS__;
@@ -148,7 +183,21 @@ const eur = n => n == null ? "—" : fmt(n) + " €";
 const pct = x => (x > 0 ? "+" : x < 0 ? "−" : "") + Math.abs(x * 100).toLocaleString("es-ES", {maximumFractionDigits: 1}) + " %";
 const color = e => e > UMBRAL ? "#EB6834" : e < -UMBRAL ? "#2A78D6" : "#9A9893";
 
-const mapa = L.map("mapa", {preferCanvas: true, zoomControl: false}).setView([37.35, -4.6], 8);
+const movil = () => window.matchMedia("(max-width: 700px)").matches;
+const tactil = window.matchMedia("(pointer: coarse)").matches;
+// Lienzo con más tolerancia al tocar, para que los puntos se puedan pulsar con el dedo
+const mapa = L.map("mapa", {renderer: L.canvas({tolerance: tactil ? 10 : 2}), zoomControl: false}).setView([37.35, -4.6], 8);
+const panel = document.getElementById("panel"), plegar = document.getElementById("plegar");
+function desplegar(abrir) {
+  panel.classList.toggle("abierto", abrir);
+  plegar.textContent = abrir ? "Cerrar" : "Filtros";
+  plegar.setAttribute("aria-expanded", abrir);
+}
+plegar.onclick = () => desplegar(!panel.classList.contains("abierto"));
+// Margen para encuadrar el mapa sin que lo tape el panel (a la izquierda en escritorio, abajo en móvil)
+const margen = () => movil()
+  ? {paddingTopLeft: [20, 20], paddingBottomRight: [20, panel.offsetHeight + 20]}
+  : {paddingTopLeft: [330, 30], paddingBottomRight: [30, 30]};
 L.control.zoom({position: "topright"}).addTo(mapa);
 // Mapa base gris de Esri (sin clave de API; funciona también abriendo el HTML como archivo local)
 const ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/";
@@ -186,7 +235,8 @@ function ficha(v) {
 const capa = L.layerGroup().addTo(mapa);
 const puntos = D.map(v => {
   const m = L.circleMarker([v[0], v[1]], {radius: 4.5, weight: 0.6, color: "#fff", fillColor: color(v[9] / v[8] - 1), fillOpacity: 0.85});
-  m.bindPopup(() => ficha(v), {maxWidth: 320});
+  m.bindPopup(() => ficha(v), {maxWidth: Math.min(320, window.innerWidth - 80), autoPanPaddingTopLeft: [12, 12],
+                               autoPanPaddingBottomRight: [12, 12]});
   m.datos = v;
   return m;
 });
@@ -219,11 +269,15 @@ function actualizar() {
     <span>Dentro del intervalo 80 %</span><b>${(cob * 100).toLocaleString("es-ES", {maximumFractionDigits: 1})} %</b>
     <span>Sobrestimadas / infravaloradas</span><b>${fmt(err.filter(e => e > UMBRAL).length)} / ${fmt(err.filter(e => e < -UMBRAL).length)}</b>`
     : "<span>Sin viviendas con estos filtros</span><b></b>";
+  document.getElementById("mini").textContent = d.length
+    ? `${fmt(d.length)} viviendas · error mediano ${(mediana(err.map(Math.abs)) * 100).toLocaleString("es-ES", {maximumFractionDigits: 1})} %`
+    : "Sin viviendas con estos filtros";
 }
 document.getElementById("f-prov").onchange = e => {
   filtro.prov = e.target.value; actualizar();
   const sel = capa.getLayers();
-  if (sel.length) mapa.fitBounds(L.latLngBounds(sel.map(m => m.getLatLng())), {padding: [40, 40], paddingTopLeft: [330, 40]});
+  if (movil()) desplegar(false);
+  if (sel.length) mapa.fitBounds(L.latLngBounds(sel.map(m => m.getLatLng())), margen());
 };
 document.getElementById("f-tipo").onchange = e => { filtro.tipo = e.target.value; actualizar(); };
 document.querySelectorAll("#f-conj button").forEach(b => b.onclick = () => {
@@ -231,15 +285,60 @@ document.querySelectorAll("#f-conj button").forEach(b => b.onclick = () => {
   b.classList.add("activo"); filtro.conj = b.dataset.v; actualizar();
 });
 actualizar();
-// Encuadre inicial: todas las viviendas, dejando sitio al panel de la izquierda
-mapa.fitBounds(L.latLngBounds(puntos.map(m => m.getLatLng())), {paddingTopLeft: [330, 30], paddingBottomRight: [30, 30]});
+// En móvil, al abrir una ficha se pliega el panel para que se vea entera
+mapa.on("popupopen", () => { if (movil()) desplegar(false); });
+// Encuadre inicial: todas las viviendas, dejando sitio al panel
+mapa.fitBounds(L.latLngBounds(puntos.map(m => m.getLatLng())), margen());
+window.addEventListener("resize", () => mapa.invalidateSize());
 </script>
 </body>
 </html>
 """
 
 
+def ip_local():
+    """IP del ordenador en la red local (no envía nada: solo consulta la interfaz de salida)."""
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(("10.255.255.255", 1))
+        return s.getsockname()[0]
+    except OSError:
+        return "127.0.0.1"
+    finally:
+        s.close()
+
+
+def servir(puerto):
+    """Sirve la carpeta del mapa en la red local hasta que se pulse Ctrl+C."""
+    nombre = "/" + os.path.basename(FICHERO)
+
+    class SoloMapa(http.server.SimpleHTTPRequestHandler):
+        """Sirve únicamente el mapa: el resto de ficheros de la carpeta no son accesibles."""
+        def __init__(self, *a, **k):
+            super().__init__(*a, directory=SALIDA, **k)
+
+        def do_GET(self):
+            if self.path.split("?")[0] not in (nombre, "/"):
+                self.send_error(404)
+                return
+            self.path = nombre
+            super().do_GET()
+
+    with http.server.ThreadingHTTPServer(("0.0.0.0", puerto), SoloMapa) as servidor:
+        print(f"\nAbre en el móvil (misma wifi): http://{ip_local()}:{puerto}/{os.path.basename(FICHERO)}")
+        print("Úsalo solo en una wifi de confianza (la de casa). Si no carga, permite Python en el firewall")
+        print("de Windows para redes privadas. Ctrl+C para parar.")
+        try:
+            servidor.serve_forever()
+        except KeyboardInterrupt:
+            print("Servidor detenido.")
+
+
 def main():
+    ap = argparse.ArgumentParser(description="Genera el mapa interactivo de las predicciones.")
+    ap.add_argument("--servir", action="store_true", help="servir el mapa en la red local para verlo en el móvil")
+    ap.add_argument("--puerto", type=int, default=8000)
+    args = ap.parse_args()
     df = cargar()
     html = (PLANTILLA.replace("__DATOS__", json.dumps(registros(df), ensure_ascii=False, separators=(",", ":")))
                      .replace("__UMBRAL__", str(UMBRAL_ACIERTO)))
@@ -248,6 +347,8 @@ def main():
     n_prueba = int((df["conjunto"] == "prueba").sum())
     print(f"Mapa con {len(df):,} viviendas ({n_prueba:,} de prueba) guardado en {FICHERO}")
     print("Ábrelo con el navegador (necesita conexión para el mapa base).")
+    if args.servir:
+        servir(args.puerto)
 
 
 if __name__ == "__main__":

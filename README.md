@@ -337,8 +337,11 @@ Se ha comprobado que, aplicado a los anuncios del conjunto de prueba, reproduce 
 `src/mapa_predicciones.py` genera un mapa de Andalucía con todas las viviendas de la muestra coloreadas según el error del modelo final (sobrestimadas, infravaloradas o con error inferior al 10 %). Al pulsar una vivienda se muestran sus datos, el precio real, el predicho y el intervalo del 80 %, y se puede filtrar por provincia, tipo de vivienda y conjunto. Todas las predicciones son fuera de muestra: la del modelo final para el conjunto de prueba y la de validación cruzada para el de entrenamiento.
 
 ```bash
-python src/mapa_predicciones.py   # -> data/procesado/resultados/modelo_final/mapa_predicciones.html
+python src/mapa_predicciones.py            # -> data/procesado/resultados/modelo_final/mapa_predicciones.html
+python src/mapa_predicciones.py --servir   # además lo sirve en la red local para verlo en el móvil
 ```
+
+El mapa se adapta al móvil: el panel pasa a ser una hoja inferior desplegable y los puntos se pueden pulsar con el dedo. En Android se puede abrir el HTML directamente; el iPhone, en cambio, muestra los HTML con un previsualizador que no ejecuta JavaScript, así que hay que abrirlo en Safari con la dirección que indica `--servir` (móvil y ordenador en la misma wifi). El servidor solo da acceso al mapa, no al resto de ficheros.
 
 El mapa contiene los anuncios extraídos, que no se publican, así que se genera en local y git lo ignora.
 
