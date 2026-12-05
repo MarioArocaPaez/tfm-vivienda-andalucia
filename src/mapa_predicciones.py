@@ -16,9 +16,15 @@ El mapa contiene datos de los anuncios extraídos, que no se publican (ver READM
 así que se genera en local, en una carpeta que git ignora. Se abre con cualquier
 navegador (necesita conexión para cargar el mapa base).
 
+Versión pública: con --publico se genera una versión anonimizada para publicar en
+GitHub Pages (docs/index.html): sin título ni enlace de los anuncios y con las
+coordenadas llevadas a una cuadrícula de ~1 km y desplazadas al azar dentro de su
+celda, de modo que no se puede localizar el anuncio original.
+
 Uso, desde la raíz del repositorio (después de python src/modelo_final.py):
-    python src/mapa_predicciones.py            # genera el mapa
+    python src/mapa_predicciones.py            # genera el mapa completo (local)
     python src/mapa_predicciones.py --servir   # lo genera y lo sirve en la red local
+    python src/mapa_predicciones.py --publico  # genera la versión anonimizada en docs/
 
 Móvil: en Android se puede abrir el HTML directamente, pero el iPhone lo muestra con
 su previsualizador, que no ejecuta JavaScript, y sale en blanco. Con --servir el mapa
@@ -44,6 +50,9 @@ from modelo_final import SALIDA, grupo_vivienda, intervalo  # noqa: E402
 from preprocesado import DATOS  # noqa: E402
 
 FICHERO = os.path.join(SALIDA, "mapa_predicciones.html")
+RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+FICHERO_PUBLICO = os.path.join(RAIZ, "docs", "index.html")
+CELDA_GRADOS = 0.01  # cuadrícula de anonimización: ~1,1 km en latitud y ~0,9 km en longitud
 UMBRAL_ACIERTO = 0.10  # |error| por debajo del cual el punto se pinta en gris
 
 
@@ -63,6 +72,18 @@ def cargar():
     pred = pd.concat([oof, prueba], ignore_index=True)
     df = datos.merge(pred, on="id_anuncio", how="inner")
     return df.dropna(subset=["latitud", "longitud"])
+
+
+def anonimizar(df, semilla=42):
+    """Coordenadas a una cuadrícula de ~1 km con un desplazamiento aleatorio dentro de la celda,
+    y sin título ni enlace: la vivienda no se puede localizar ni enlazar con el anuncio original."""
+    rng = np.random.default_rng(semilla)
+    df = df.copy()
+    for c in ["latitud", "longitud"]:
+        celda = np.floor(df[c] / CELDA_GRADOS) * CELDA_GRADOS
+        df[c] = (celda + rng.uniform(0, CELDA_GRADOS, len(df))).round(4)
+    df["titulo"], df["enlace"] = np.nan, np.nan
+    return df
 
 
 def registros(df):
@@ -156,7 +177,7 @@ PLANTILLA = r"""<!DOCTYPE html>
     <button id="plegar" aria-expanded="false">Filtros</button>
   </div>
   <div class="contenido">
-  <p class="sub">Modelo final (LightGBM ampliado con corrección por texto). Todas las predicciones son fuera de muestra. Pulsa una vivienda para ver sus datos.</p>
+  <p class="sub">Modelo final (LightGBM ampliado con corrección por texto). Todas las predicciones son fuera de muestra. Pulsa una vivienda para ver sus datos.__NOTA__</p>
   <label for="f-prov">Provincia</label>
   <select id="f-prov"></select>
   <label for="f-tipo">Tipo de vivienda</label>
@@ -338,16 +359,24 @@ def main():
     ap = argparse.ArgumentParser(description="Genera el mapa interactivo de las predicciones.")
     ap.add_argument("--servir", action="store_true", help="servir el mapa en la red local para verlo en el móvil")
     ap.add_argument("--puerto", type=int, default=8000)
+    ap.add_argument("--publico", action="store_true", help="versión anonimizada para GitHub Pages (docs/index.html)")
     args = ap.parse_args()
     df = cargar()
+    fichero, nota = FICHERO, ""
+    if args.publico:
+        df, fichero = anonimizar(df), FICHERO_PUBLICO
+        nota = (" <br><br>Ubicaciones aproximadas (±1 km) y sin datos que identifiquen el anuncio. "
+                "Trabajo Final de Máster, UOC · "
+                '<a href="https://github.com/MarioArocaPaez/tfm-vivienda-andalucia" target="_blank" rel="noopener">código</a>')
+        os.makedirs(os.path.dirname(fichero), exist_ok=True)
     html = (PLANTILLA.replace("__DATOS__", json.dumps(registros(df), ensure_ascii=False, separators=(",", ":")))
-                     .replace("__UMBRAL__", str(UMBRAL_ACIERTO)))
-    with open(FICHERO, "w", encoding="utf-8") as f:
+                     .replace("__UMBRAL__", str(UMBRAL_ACIERTO)).replace("__NOTA__", nota))
+    with open(fichero, "w", encoding="utf-8") as f:
         f.write(html)
     n_prueba = int((df["conjunto"] == "prueba").sum())
-    print(f"Mapa con {len(df):,} viviendas ({n_prueba:,} de prueba) guardado en {FICHERO}")
+    print(f"Mapa con {len(df):,} viviendas ({n_prueba:,} de prueba) guardado en {fichero}")
     print("Ábrelo con el navegador (necesita conexión para el mapa base).")
-    if args.servir:
+    if args.servir and not args.publico:
         servir(args.puerto)
 
 

@@ -343,7 +343,9 @@ python src/mapa_predicciones.py --servir   # además lo sirve en la red local pa
 
 El mapa se adapta al móvil: el panel pasa a ser una hoja inferior desplegable y los puntos se pueden pulsar con el dedo. En Android se puede abrir el HTML directamente; el iPhone, en cambio, muestra los HTML con un previsualizador que no ejecuta JavaScript, así que hay que abrirlo en Safari con la dirección que indica `--servir` (móvil y ordenador en la misma wifi). El servidor solo da acceso al mapa, no al resto de ficheros.
 
-El mapa contiene los anuncios extraídos, que no se publican, así que se genera en local y git lo ignora.
+El mapa completo contiene los anuncios extraídos, que no se publican, así que se genera en local y git lo ignora.
+
+**Versión pública:** [marioarocapaez.github.io/tfm-vivienda-andalucia](https://marioarocapaez.github.io/tfm-vivienda-andalucia/). Es una versión anonimizada, publicada con GitHub Pages desde `docs/index.html`: no incluye el título ni el enlace de los anuncios, y las coordenadas se llevan a una cuadrícula de ~1 km con un desplazamiento aleatorio dentro de cada celda, de modo que no se puede localizar el anuncio original. Se regenera con `python src/mapa_predicciones.py --publico`.
 
 ### Ejecución completa
 
@@ -409,6 +411,9 @@ tfm-vivienda-andalucia/
 │   ├── predecir.py                   predicción de nuevas viviendas con el modelo final
 │   ├── mapa_predicciones.py          mapa interactivo de precio real frente a predicho
 │   └── ejecutar_todo.py              ejecución completa del flujo
+│
+├── docs/
+│   └── index.html                    mapa público anonimizado (GitHub Pages)
 │
 ├── ejemplos/
 │   └── viviendas.json                viviendas de ejemplo para predecir.py
