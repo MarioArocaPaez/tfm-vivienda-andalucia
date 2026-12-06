@@ -1,0 +1,811 @@
+"""
+Panel resumen del TFM (dashboard) para publicar junto al mapa en GitHub Pages.
+
+Reúne en una sola página los resultados clave del trabajo: datos, comparación de
+modelos, mejora conseguida, variables más influyentes, fiabilidad de las
+predicciones y diferencias territoriales. Todas las cifras se calculan aquí a
+partir de los resultados guardados por los scripts (nada se escribe a mano), y solo
+se publican agregados: ningún anuncio individual.
+
+Uso, desde la raíz del repositorio (después de modelo_final.py):
+    python src/dashboard.py
+
+Salida:
+    docs/index.html   (el mapa anonimizado se publica en docs/mapa.html)
+"""
+
+import json
+import os
+import sys
+import warnings
+
+import joblib
+import numpy as np
+import pandas as pd
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from modelado import MODELOS_DIR, RESULTADOS, metricas  # noqa: E402
+from modelo_final import SALIDA as DIR_FINAL  # noqa: E402
+from modelo_final import cargar_conjuntos, grupo_vivienda  # noqa: E402
+from preprocesado import DATOS, PROCESADO  # noqa: E402
+from predecir import _nombre  # noqa: E402
+
+warnings.filterwarnings("ignore")
+RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+FICHERO = os.path.join(RAIZ, "docs", "index.html")
+AMPLIADO = os.path.join(RESULTADOS, "texto_geo_renta")
+NOMBRES_MODELO = {"lineal": "Regresión lineal", "random_forest": "Random Forest", "xgboost": "XGBoost",
+                  "lightgbm": "LightGBM", "catboost": "CatBoost"}
+ORDEN_MODELOS = ["lineal", "random_forest", "xgboost", "lightgbm", "catboost"]
+KM_COSTA = 10
+
+
+def r(x, d=1):
+    return None if x is None or (isinstance(x, float) and np.isnan(x)) else round(float(x), d)
+
+
+def datos_panel():
+    base = pd.read_csv(os.path.join(RESULTADOS, "resultados_modelos.csv")).set_index("modelo")
+    ampl = pd.read_csv(os.path.join(AMPLIADO, "resultados_modelos.csv")).set_index("modelo")
+    redes = pd.read_csv(os.path.join(AMPLIADO, "redes_neuronales.csv")).set_index("variante")
+    abl = pd.read_csv(os.path.join(RESULTADOS, "ablacion_variables.csv")).set_index("variante")
+    limpieza = pd.read_csv(os.path.join(PROCESADO, "informe_limpieza.csv"), encoding="utf-8-sig")
+    prueba = pd.read_csv(os.path.join(DIR_FINAL, "predicciones_prueba.csv"))
+    datos = pd.read_csv(DATOS, encoding="utf-8-sig", low_memory=False)
+
+    y, p = np.log(prueba.precio_eur.values), np.log(prueba.pred_final.values)
+    final = metricas(y, p)
+    err = prueba.pred_final / prueba.precio_eur - 1
+    dentro80 = prueba.precio_eur.between(prueba.inf_80, prueba.sup_80)
+    dentro90 = prueba.precio_eur.between(prueba.inf_90, prueba.sup_90)
+
+    # --- Indicadores principales ---
+    kpis = {
+        "viviendas": int(len(datos)), "municipios": int(datos.cod_ine.nunique()), "provincias": 8,
+        "extraidos": int(limpieza.restantes.iloc[0]),
+        "mae": r(final["MAE_eur"], 0), "mdape": r(final["MdAPE_pct"]), "r2": r(final["R2_eur"], 3),
+        "rmse": r(final["RMSE_eur"], 0),
+        "cobertura80": r(dentro80.mean() * 100), "cobertura90": r(dentro90.mean() * 100),
+        "dentro20": r((err.abs() < 0.2).mean() * 100),
+        "mejora_mae_base": r((1 - final["MAE_eur"] / base.loc["lightgbm", "test_MAE_eur"]) * 100),
+        "mdape_lineal": r(base.loc["lineal", "test_MdAPE_pct"]),
+        "precio_mediano": r(datos.precio_eur.median(), 0),
+    }
+
+    # --- Embudo de datos ---
+    embudo = [{"etapa": "Anuncios extraídos", "n": int(limpieza.restantes.iloc[0])},
+              {"etapa": "Con ficha de detalle validada", "n": int(limpieza.restantes.iloc[1])},
+              {"etapa": "Tras las 11 reglas de limpieza", "n": int(limpieza.restantes.iloc[-1])}]
+    por_provincia = datos.provincia.value_counts().sort_index()
+    provincias = [{"provincia": k, "n": int(v)} for k, v in por_provincia.items()]
+    tipos = datos.tipo_vivienda.astype(str).str.lower().eq("casa").map({True: "Casas", False: "Pisos y otros"}).value_counts()
+
+    # --- Comparación de modelos (variables iniciales) ---
+    modelos = [{"modelo": NOMBRES_MODELO[m], "cv_mae": r(base.loc[m, "CV_MAE_eur"], 0),
+                "cv_mae_desv": r(base.loc[m, "CV_MAE_eur_desv"], 0), "test_mdape": r(base.loc[m, "test_MdAPE_pct"]),
+                "test_r2": r(base.loc[m, "test_R2_eur"], 3)} for m in ORDEN_MODELOS]
+
+    # --- Evolución del modelo elegido ---
+    corr = redes.loc["correccion_texto"]
+    evolucion = [
+        {"fase": "LightGBM inicial", "cv_mae": r(base.loc["lightgbm", "CV_MAE_eur"], 0),
+         "test_mae": r(base.loc["lightgbm", "test_MAE_eur"], 0), "test_mdape": r(base.loc["lightgbm", "test_MdAPE_pct"]),
+         "test_r2": r(base.loc["lightgbm", "test_R2_eur"], 3)},
+        {"fase": "+ texto, geografía y renta", "cv_mae": r(ampl.loc["lightgbm", "CV_MAE_eur"], 0),
+         "test_mae": r(ampl.loc["lightgbm", "test_MAE_eur"], 0), "test_mdape": r(ampl.loc["lightgbm", "test_MdAPE_pct"]),
+         "test_r2": r(ampl.loc["lightgbm", "test_R2_eur"], 3)},
+        {"fase": "+ corrección por texto (final)", "cv_mae": r(corr["CV_MAE_eur"], 0),
+         "test_mae": r(final["MAE_eur"], 0), "test_mdape": r(final["MdAPE_pct"]), "test_r2": r(final["R2_eur"], 3)},
+    ]
+
+    # --- Ablación: cambio del MAE en CV respecto al modelo base (como en la memoria) ---
+    ref = abl.loc["base", "CV_MAE_eur"]
+    ablacion = [{"grupo": g, "cambio": r((abl.loc[f"base + {k}", "CV_MAE_eur"] / ref - 1) * 100)}
+                for g, k in [("Geografía", "geo"), ("Texto del anuncio", "texto"), ("Renta municipal", "renta")]]
+    ablacion.append({"grupo": "Los tres juntos", "cambio": r((abl.loc["todas", "CV_MAE_eur"] / ref - 1) * 100)})
+
+    # --- Error por segmento y fiabilidad (conjunto de prueba, modelo final) ---
+    prueba["ape"] = err.abs() * 100
+    prueba["err"] = err * 100
+    seg_prov = (prueba.groupby("provincia").ape.median().sort_values())
+    segmentos_prov = [{"segmento": k, "mdape": r(v)} for k, v in seg_prov.items()]
+    prueba["grupo"] = grupo_vivienda(prueba.tipo_vivienda)
+    seg_tipo = prueba.groupby("grupo").ape.median()
+    q = pd.qcut(prueba.precio_eur, 5, labels=[f"Q{i}" for i in range(1, 6)])
+    quintiles = [{"q": str(k), "sesgo": r(prueba.err[q == k].median()), "mdape": r(prueba.ape[q == k].median()),
+                  "cobertura": r(dentro80[q == k].mean() * 100),
+                  "rango": f"{prueba.precio_eur[q == k].min() / 1000:,.0f}–{prueba.precio_eur[q == k].max() / 1000:,.0f} mil €".replace(",", ".")}
+                 for k in q.cat.categories]
+    with open(os.path.join(DIR_FINAL, "cuantiles_conformales.json"), encoding="utf-8") as f:
+        cq = json.load(f)
+    anchura = {g: [r((np.exp(cq[g]["80"][0]) - 1) * 100), r((np.exp(cq[g]["80"][1]) - 1) * 100)]
+               for g in ("piso_otros", "casa")}
+
+    # --- Importancia de las variables (SHAP del modelo final) y territorio ---
+    guardado = joblib.load(os.path.join(MODELOS_DIR, "modelo_final.joblib"))
+    X_train, X_test = cargar_conjuntos()[:2]
+    X = pd.concat([X_train, X_test], ignore_index=True)[guardado["columnas"]]
+    contrib = guardado["modelo"].base_.predict(X, pred_contrib=True)[:, :-1]
+    shap = pd.DataFrame(contrib, columns=guardado["columnas"]).T.groupby(_nombre).sum().T
+    imp = shap.abs().mean().sort_values(ascending=False)
+    importancia = [{"variable": k, "valor": r(v / imp.sum() * 100)} for k, v in imp.head(10).items()]
+    costa = (X["dist_costa_km"] < KM_COSTA).values
+    pesos = {}
+    for zona, m in (("Costa", costa), ("Interior", ~costa)):
+        z = shap[m].abs().mean()
+        pesos[zona] = (z / z.sum() * 100)
+    # 12 variables más importantes, ordenadas de más peso relativo en el interior a más en la costa
+    principales = list(imp.head(12).index)
+    territorio = sorted([{"variable": v, "costa": r(pesos["Costa"][v]), "interior": r(pesos["Interior"][v])}
+                         for v in principales], key=lambda f: f["costa"] - f["interior"])
+    equip = []
+    for col, nombre in [("piscina", "Piscina"), ("parking", "Garaje"), ("jardin", "Jardín"),
+                        ("aire_acondicionado", "Aire acondicionado"), ("terraza", "Terraza"), ("ascensor", "Ascensor")]:
+        tiene = X[col].values == 1
+        fila = {"equipamiento": nombre}
+        for zona, m in (("costa", costa), ("interior", ~costa)):
+            fila[zona] = r(np.expm1(np.median(shap.loc[tiene & m, _nombre(col)])) * 100)
+        equip.append(fila)
+
+    return {"kpis": kpis, "embudo": embudo, "provincias": provincias,
+            "tipos": {k: int(v) for k, v in tipos.items()}, "modelos": modelos, "evolucion": evolucion,
+            "ablacion": ablacion, "segmentos_prov": segmentos_prov,
+            "segmentos_tipo": {"Pisos y otros": r(seg_tipo["piso_otros"]), "Casas": r(seg_tipo["casa"])},
+            "quintiles": quintiles, "anchura": anchura, "importancia": importancia,
+            "territorio": territorio, "equipamiento": equip, "n_prueba": int(len(prueba)),
+            "n_costa": int(costa.sum()), "n_interior": int((~costa).sum())}
+
+
+PLANTILLA = r'''<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Panel de resultados · Precio de la vivienda en Andalucía</title>
+<meta name="description" content="Resultados clave del TFM: predicción del precio de oferta de la vivienda en Andalucía con aprendizaje automático.">
+<meta name="theme-color" content="#0E2238">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%232A78D6'/><path d='M7 17l9-8 9 8v8H7z' fill='white'/></svg>">
+<style>
+:root{
+  --azul:#2A78D6; --azul-osc:#1F5FAE; --azul-claro:#DCE9F9; --naranja:#EB6834; --naranja-claro:#FCE3D8;
+  --gris:#A3ADBA; --gris-claro:#EEF1F5; --fondo:#F4F6F9; --tarjeta:#FFFFFF; --borde:#E2E7EE;
+  --texto:#18222F; --suave:#5A6676; --tenue:#8792A1; --marino:#0E2238;
+  --radio:14px; --sombra:0 1px 2px rgba(16,34,56,.05),0 4px 16px rgba(16,34,56,.05);
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:64px;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--fondo);color:var(--texto);
+  font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  font-feature-settings:"tnum" 1;}
+a{color:var(--azul)}
+.envoltura{max-width:1240px;margin:0 auto;padding:0 24px}
+
+/* Cabecera */
+header.portada{background:linear-gradient(135deg,#0E2238 0%,#16365A 60%,#1D4A7A 100%);color:#fff;
+  padding:44px 0 92px;position:relative;overflow:hidden}
+header.portada::after{content:"";position:absolute;right:-120px;top:-120px;width:420px;height:420px;border-radius:50%;
+  background:radial-gradient(circle,rgba(42,120,214,.35),rgba(42,120,214,0) 70%)}
+.etiqueta{display:inline-block;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#B9CCE4;
+  border:1px solid rgba(255,255,255,.18);border-radius:999px;padding:4px 12px;margin-bottom:16px}
+h1{font-size:clamp(26px,4vw,40px);line-height:1.15;margin:0 0 12px;font-weight:700;letter-spacing:-.01em;max-width:820px}
+.lema{color:#C8D6E8;font-size:clamp(15px,1.6vw,17px);max-width:760px;margin:0 0 24px}
+.autor{color:#9FB3CC;font-size:13px;margin-bottom:24px}
+.acciones{display:flex;gap:10px;flex-wrap:wrap;position:relative;z-index:1}
+.boton{display:inline-flex;align-items:center;gap:8px;padding:11px 18px;border-radius:10px;font-weight:600;
+  font-size:14px;text-decoration:none;transition:transform .15s,background .15s}
+.boton:hover{transform:translateY(-1px)}
+.boton.primario{background:var(--naranja);color:#fff}
+.boton.primario:hover{background:#D95A28}
+.boton.secundario{background:rgba(255,255,255,.1);color:#fff;border:1px solid rgba(255,255,255,.22)}
+.boton svg{width:16px;height:16px}
+
+/* Navegación */
+nav.secciones{position:sticky;top:0;z-index:20;background:rgba(255,255,255,.92);backdrop-filter:saturate(1.4) blur(10px);
+  -webkit-backdrop-filter:saturate(1.4) blur(10px);border-bottom:1px solid var(--borde)}
+nav.secciones .envoltura{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;padding-top:8px;padding-bottom:8px}
+nav.secciones .envoltura::-webkit-scrollbar{display:none}
+nav.secciones a{flex:none;text-decoration:none;color:var(--suave);font-size:14px;font-weight:600;padding:8px 12px;border-radius:8px;white-space:nowrap}
+nav.secciones a:hover{background:var(--gris-claro);color:var(--texto)}
+nav.secciones a.activo{background:var(--azul-claro);color:var(--azul-osc)}
+nav.secciones a.mapa{margin-left:auto;color:var(--naranja)}
+
+/* KPI */
+.kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:14px;margin-top:-64px;position:relative;z-index:2}
+.kpi{background:var(--tarjeta);border:1px solid var(--borde);border-radius:var(--radio);box-shadow:var(--sombra);
+  padding:16px 16px 14px;display:flex;flex-direction:column;min-width:0}
+.kpi .nombre{font-size:12px;font-weight:600;color:var(--suave);text-transform:uppercase;letter-spacing:.05em}
+.kpi .cifra{font-size:clamp(24px,2.4vw,30px);font-weight:700;letter-spacing:-.02em;margin:6px 0 2px;color:var(--texto);white-space:nowrap}
+.kpi .cifra small{font-size:.55em;font-weight:600;color:var(--suave);margin-left:2px}
+.kpi .contexto{font-size:12.5px;color:var(--suave);line-height:1.35}
+.kpi .contexto b{color:var(--azul-osc)}
+.kpi.destacado{border-top:3px solid var(--azul)}
+
+/* Secciones */
+section{padding:44px 0 4px}
+.cabecera-seccion{display:flex;align-items:baseline;gap:12px;margin-bottom:6px}
+.cabecera-seccion .num{font-size:13px;font-weight:700;color:var(--azul)}
+h2{font-size:22px;margin:0;letter-spacing:-.01em}
+.intro{color:var(--suave);margin:0 0 18px;max-width:820px}
+.rejilla{display:grid;grid-template-columns:repeat(12,1fr);gap:16px}
+.c3{grid-column:span 3}.c4{grid-column:span 4}.c5{grid-column:span 5}.c6{grid-column:span 6}.c7{grid-column:span 7}.c8{grid-column:span 8}.c12{grid-column:span 12}
+.tarjeta{background:var(--tarjeta);border:1px solid var(--borde);border-radius:var(--radio);box-shadow:var(--sombra);
+  padding:20px 20px 16px;min-width:0;display:flex;flex-direction:column}
+.tarjeta h3{font-size:15px;margin:0 0 2px}
+.tarjeta .clave{font-size:13.5px;color:var(--suave);margin:0 0 16px}
+.tarjeta .pie{font-size:12px;color:var(--tenue);margin-top:auto;padding-top:12px}
+.leyenda{display:flex;gap:16px;flex-wrap:wrap;font-size:12.5px;color:var(--suave);margin:-6px 0 12px}
+.leyenda span{display:inline-flex;align-items:center;gap:6px}
+.leyenda i{width:10px;height:10px;border-radius:3px;display:inline-block}
+.leyenda i.punto{border-radius:50%}
+.leyenda i.linea{width:14px;height:0;border-top:2px dashed var(--texto);border-radius:0}
+
+/* Gráficos de barras (HTML) */
+.barras{display:grid;grid-template-columns:minmax(90px,max-content) 1fr auto;column-gap:12px;row-gap:10px;align-items:center}
+.barras .fila{display:contents}
+.barras .et{font-size:13px;color:var(--texto);line-height:1.25;max-width:210px}
+.barras .et small{display:block;color:var(--tenue);font-size:11.5px}
+.pista{position:relative;height:20px}
+.pista.doble{height:28px}
+.barra{position:absolute;top:3px;bottom:3px;border-radius:0 4px 4px 0;background:var(--azul);transition:opacity .15s}
+.barra.neg{border-radius:4px 0 0 4px}
+.pista.doble .barra{bottom:auto;height:11px}
+.pista.doble .barra.b2{top:15px}
+.barras .val{font-size:13px;font-weight:600;text-align:right;white-space:nowrap;color:var(--texto)}
+.barras .val small{display:block;font-weight:500;color:var(--tenue);font-size:11.5px}
+.cero{position:absolute;top:-4px;bottom:-4px;width:1px;background:#9AA5B4}
+.ref{position:absolute;top:-6px;bottom:-6px;border-left:2px dashed var(--texto);opacity:.55}
+.bigote{position:absolute;top:50%;height:2px;background:var(--texto);opacity:.6;transform:translateY(-50%)}
+.bigote::before,.bigote::after{content:"";position:absolute;top:-4px;width:2px;height:10px;background:inherit}
+.bigote::before{left:0}.bigote::after{right:0}
+.fila:hover .barra,.fila.foco .barra{opacity:.82}
+.fila[data-tip]{cursor:default}
+.barras .eje{grid-column:2;position:relative;height:16px;font-size:11px;color:var(--tenue);margin-top:2px}
+.eje span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+.pt{position:absolute;top:50%;width:12px;height:12px;border-radius:50%;transform:translate(-50%,-50%);box-shadow:0 0 0 2px #fff}
+.union{position:absolute;top:50%;height:2px;background:#C6CED8;transform:translateY(-50%)}
+.rango{position:absolute;top:4px;bottom:4px;border-radius:4px}
+.marca{position:absolute;top:-2px;font-size:11.5px;font-weight:600;color:var(--suave);transform:translateX(-50%);white-space:nowrap}
+
+/* Embudo */
+.embudo{display:flex;flex-direction:column;gap:8px}
+.etapa{position:relative;border-radius:10px;padding:12px 14px;background:var(--azul);color:#fff;display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0 auto}
+.etapa .n{font-size:20px;font-weight:700}
+.etapa .t{font-size:13px;opacity:.95}
+.etapa .p{font-size:12px;opacity:.85}
+
+/* Mini indicadores */
+.minis{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.mini{background:var(--fondo);border-radius:10px;padding:12px}
+.mini .cifra{font-size:clamp(18px,1.7vw,22px);font-weight:700;letter-spacing:-.01em;white-space:nowrap}
+.mini .nombre{font-size:12.5px;color:var(--suave)}
+.reparto{display:flex;height:30px;border-radius:8px;overflow:hidden;gap:2px;margin:6px 0 8px}
+.reparto div{display:flex;align-items:center;justify-content:center;color:#fff;font-size:12.5px;font-weight:600}
+
+/* Tabla */
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{padding:8px 6px;text-align:right;border-bottom:1px solid var(--gris-claro);white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{font-size:11.5px;color:var(--suave);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+tr.elegido td{background:#F3F8FE;font-weight:600}
+td .chip{display:inline-block;font-size:10.5px;font-weight:700;color:var(--azul-osc);background:var(--azul-claro);border-radius:999px;padding:1px 7px;margin-left:6px;vertical-align:1px}
+details.datos{margin-top:10px;font-size:12.5px}
+details.datos summary{cursor:pointer;color:var(--suave);list-style:none;display:inline-flex;align-items:center;gap:6px}
+details.datos summary::-webkit-details-marker{display:none}
+details.datos summary::before{content:"▸";font-size:10px;transition:transform .15s}
+details.datos[open] summary::before{transform:rotate(90deg)}
+details.datos .tabla{overflow-x:auto;margin-top:8px}
+
+/* Pasos de mejora */
+.pasos{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:16px}
+.paso{border:1px solid var(--borde);border-radius:10px;padding:10px 12px;position:relative}
+.paso.final{border-color:var(--azul);background:#F5F9FE}
+.paso .f{font-size:12px;color:var(--suave);font-weight:600;line-height:1.3;min-height:31px}
+.paso .m{display:flex;justify-content:space-between;font-size:12.5px;margin-top:6px;color:var(--suave)}
+.paso .m b{color:var(--texto)}
+
+/* Tooltip */
+#tip{position:fixed;z-index:50;pointer-events:none;background:var(--marino);color:#fff;font-size:12.5px;line-height:1.4;
+  padding:8px 10px;border-radius:8px;max-width:260px;box-shadow:0 6px 20px rgba(0,0,0,.2);opacity:0;transition:opacity .1s}
+#tip.ver{opacity:1}
+#tip b{font-weight:700}
+
+/* Pie */
+footer{margin-top:48px;background:#fff;border-top:1px solid var(--borde);padding:28px 0 36px;color:var(--suave);font-size:13px}
+footer .columnas{display:grid;grid-template-columns:2fr 1fr;gap:24px}
+footer h4{margin:0 0 6px;color:var(--texto);font-size:13px}
+footer p{margin:0 0 8px}
+.cta-mapa{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;
+  background:linear-gradient(135deg,#0E2238,#1D4A7A);color:#fff;border-radius:var(--radio);padding:22px 24px;margin-top:40px}
+.cta-mapa h3{margin:0 0 4px;font-size:18px}
+.cta-mapa p{margin:0;color:#C8D6E8;font-size:14px}
+
+/* Responsive */
+@media (max-width:1080px){
+  .kpis{grid-template-columns:repeat(3,1fr)}
+  .c4,.c5,.c7{grid-column:span 6}.c3,.c8{grid-column:span 12}
+  #t-muestra .minis{grid-template-columns:repeat(4,1fr)}
+}
+@media (max-width:760px){
+  .envoltura{padding:0 16px}
+  header.portada{padding:28px 0 84px}
+  .kpis{grid-template-columns:repeat(2,1fr);gap:10px;margin-top:-60px}
+  .kpi{padding:12px}
+  .kpi .contexto{font-size:12px}
+  .c3,.c4,.c5,.c6,.c7,.c8,.c12{grid-column:span 12}
+  #t-muestra .minis{grid-template-columns:repeat(2,1fr)}
+  section{padding-top:32px}
+  h2{font-size:20px}
+  .tarjeta{padding:16px 14px 14px}
+  .barras{grid-template-columns:minmax(72px,38%) 1fr auto;column-gap:8px}
+  .barras .et{font-size:12.5px}
+  .pasos{gap:6px}
+  .paso{padding:8px}
+  .paso .f{font-size:11.5px;min-height:44px}
+  .paso .m{font-size:11.5px}
+  .barras.apilar{display:block}
+  .barras.apilar .fila{display:grid;grid-template-columns:1fr auto;grid-template-areas:"et val" "pista pista";column-gap:8px;row-gap:6px;margin-bottom:12px}
+  .barras.apilar .et{grid-area:et;max-width:none}
+  .barras.apilar .val{grid-area:val}
+  .barras.apilar .val small{display:inline;margin-left:4px}
+  .barras.apilar .pista{grid-area:pista;margin:0 8px}
+  .barras.apilar .eje{margin:0 8px}
+  footer .columnas{grid-template-columns:1fr}
+  nav.secciones a{font-size:13px;padding:7px 10px}
+  .boton{flex:1;justify-content:center}
+}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
+</style>
+</head>
+<body>
+
+<nav class="secciones" aria-label="Secciones">
+  <div class="envoltura">
+    <a href="#resumen">Resumen</a>
+    <a href="#datos">Datos</a>
+    <a href="#modelos">Modelos</a>
+    <a href="#mejora">Mejora</a>
+    <a href="#variables">Variables</a>
+    <a href="#fiabilidad">Fiabilidad</a>
+    <a href="#territorio">Territorio</a>
+    <a class="mapa" href="mapa.html">Mapa ↗</a>
+  </div>
+</nav>
+
+<header class="portada">
+  <div class="envoltura">
+    <span class="etiqueta">Trabajo Final de Máster · UOC</span>
+    <h1>Predicción del precio de oferta de la vivienda en Andalucía con aprendizaje automático</h1>
+    <p class="lema">Un modelo que estima cuánto se pide por una vivienda a partir de sus características, su ubicación y el texto del anuncio, y que acompaña cada estimación de un intervalo calibrado.</p>
+    <div class="autor">Mario Aroca Páez · Diciembre de 2026</div>
+    <div class="acciones">
+      <a class="boton primario" href="mapa.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg>
+        Mapa interactivo de predicciones</a>
+      <a class="boton secundario" href="https://github.com/MarioArocaPaez/tfm-vivienda-andalucia" target="_blank" rel="noopener">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.53-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.71 1.26 3.37.96.1-.75.4-1.26.73-1.55-2.56-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.42-2.69 5.4-5.25 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5z"/></svg>
+        Código en GitHub</a>
+    </div>
+  </div>
+</header>
+
+
+<main class="envoltura">
+  <div class="kpis" id="resumen"></div>
+
+  <section id="datos">
+    <div class="cabecera-seccion"><span class="num">01</span><h2>Los datos</h2></div>
+    <p class="intro" id="intro-datos"></p>
+    <div class="rejilla">
+      <div class="tarjeta c4">
+        <h3>Del anuncio extraído a la muestra final</h3>
+        <p class="clave" id="clave-embudo"></p>
+        <div class="embudo" id="g-embudo"></div>
+        <div class="pie">Fuente: anuncios de venta de Fotocasa. Los datos individuales no se publican.</div>
+      </div>
+      <div class="tarjeta c5">
+        <h3>Viviendas por provincia</h3>
+        <p class="clave" id="clave-prov"></p>
+        <div id="g-provincias"></div>
+      </div>
+      <div class="tarjeta c3" id="t-muestra">
+        <h3>Composición de la muestra</h3>
+        <p class="clave">Tipo de vivienda y tamaño de la muestra.</p>
+        <div id="g-tipos"></div>
+        <div class="minis" id="g-minis"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="modelos">
+    <div class="cabecera-seccion"><span class="num">02</span><h2>Comparación de algoritmos</h2></div>
+    <p class="intro">Cinco algoritmos entrenados con las mismas variables iniciales y evaluados con validación cruzada de 5 particiones; el elegido se confirma después en el conjunto de prueba.</p>
+    <div class="rejilla">
+      <div class="tarjeta c7">
+        <h3>Error absoluto medio en validación cruzada</h3>
+        <p class="clave" id="clave-modelos"></p>
+        <div class="leyenda"><span><i style="background:var(--azul)"></i>Modelo elegido</span><span><i style="background:var(--gris)"></i>Resto</span><span><i class="linea" style="border-top-style:solid;opacity:.6"></i>± 1 desviación entre particiones</span></div>
+        <div id="g-modelos"></div>
+      </div>
+      <div class="tarjeta c5">
+        <h3>Resultado en el conjunto de prueba</h3>
+        <p class="clave">Los métodos de árboles con <i>boosting</i> quedan muy cerca entre sí y muy por delante de la regresión lineal.</p>
+        <div style="overflow-x:auto"><table id="tabla-modelos"></table></div>
+        <div class="pie">MdAPE: error porcentual absoluto mediano. R² calculado sobre el precio en euros.</div>
+      </div>
+    </div>
+  </section>
+
+  <section id="mejora">
+    <div class="cabecera-seccion"><span class="num">03</span><h2>Cómo se mejoró el modelo</h2></div>
+    <p class="intro">Sobre el LightGBM inicial se añadieron variables de geografía, de texto del anuncio y de renta municipal, y por último una corrección basada en una representación semántica del texto (<i>embeddings</i>).</p>
+    <div class="rejilla">
+      <div class="tarjeta c7">
+        <h3>Evolución del error del modelo elegido</h3>
+        <p class="clave" id="clave-evolucion"></p>
+        <div class="pasos" id="g-pasos"></div>
+        <div class="leyenda"><span><i style="background:var(--gris)"></i>Validación cruzada</span><span><i style="background:var(--azul)"></i>Conjunto de prueba</span></div>
+        <div id="g-evolucion"></div>
+      </div>
+      <div class="tarjeta c5">
+        <h3>Aportación de cada grupo de variables</h3>
+        <p class="clave" id="clave-ablacion"></p>
+        <div id="g-ablacion"></div>
+        <div class="pie">Cambio del MAE en validación cruzada al añadir cada grupo al modelo inicial (estudio de ablación). Negativo = menos error.</div>
+      </div>
+    </div>
+  </section>
+
+  <section id="variables">
+    <div class="cabecera-seccion"><span class="num">04</span><h2>Qué mira el modelo</h2></div>
+    <p class="intro">Importancia de las variables según los valores SHAP del modelo final: cuánto mueve, en promedio, cada variable la predicción de una vivienda.</p>
+    <div class="rejilla">
+      <div class="tarjeta c7">
+        <h3>Las 10 variables más influyentes</h3>
+        <p class="clave" id="clave-importancia"></p>
+        <div id="g-importancia"></div>
+        <div class="pie">Porcentaje del valor SHAP absoluto medio sobre el total; las variables codificadas en varias columnas se suman.</div>
+      </div>
+      <div class="tarjeta c5">
+        <h3>Cuánto suma cada equipamiento</h3>
+        <p class="clave" id="clave-equip"></p>
+        <div class="leyenda"><span><i style="background:var(--azul)"></i>Costa (&lt; 10 km del mar)</span><span><i style="background:var(--naranja)"></i>Interior</span></div>
+        <div id="g-equip"></div>
+        <div class="pie">Efecto mediano sobre el precio predicho en las viviendas que lo tienen, según SHAP.</div>
+      </div>
+    </div>
+  </section>
+
+  <section id="fiabilidad">
+    <div class="cabecera-seccion"><span class="num">05</span><h2>¿Cuánto fiarse de una predicción?</h2></div>
+    <p class="intro" id="intro-fiabilidad"></p>
+    <div class="rejilla">
+      <div class="tarjeta c6">
+        <h3>Sesgo según el precio de la vivienda</h3>
+        <p class="clave" id="clave-sesgo"></p>
+        <div class="leyenda"><span><i style="background:var(--naranja)"></i>Sobreestima</span><span><i style="background:var(--azul)"></i>Subestima</span></div>
+        <div id="g-sesgo"></div>
+        <div class="pie">Error mediano con signo, (predicción − precio) / precio, por quintil de precio real.</div>
+      </div>
+      <div class="tarjeta c6">
+        <h3>Cobertura del intervalo del 80 %</h3>
+        <p class="clave" id="clave-cobertura"></p>
+        <div class="leyenda"><span><i class="linea"></i>Objetivo: 80 %</span></div>
+        <div id="g-cobertura"></div>
+        <div class="pie">Porcentaje de viviendas de prueba cuyo precio real cae dentro del intervalo conformal.</div>
+      </div>
+      <div class="tarjeta c6">
+        <h3>Error típico por provincia</h3>
+        <p class="clave" id="clave-provincias-err"></p>
+        <div id="g-err-prov"></div>
+      </div>
+      <div class="tarjeta c6">
+        <h3>Anchura del intervalo del 80 %</h3>
+        <p class="clave" id="clave-anchura"></p>
+        <div id="g-anchura"></div>
+        <div class="minis" id="g-err-tipo" style="margin-top:18px"></div>
+        <div class="pie">Intervalos conformales calibrados por separado para casas y para pisos y otros (Mondrian).</div>
+      </div>
+    </div>
+  </section>
+
+  <section id="territorio">
+    <div class="cabecera-seccion"><span class="num">06</span><h2>Costa e interior</h2></div>
+    <p class="intro" id="intro-territorio"></p>
+    <div class="rejilla">
+      <div class="tarjeta c12">
+        <h3>Peso de cada variable en la costa y en el interior</h3>
+        <p class="clave">En el interior pesa más el mercado del municipio (compraventas, población, renta, distancia a la capital); en la costa, la ubicación y la piscina.</p>
+        <div class="leyenda"><span><i class="punto" style="background:var(--azul)"></i>Costa</span><span><i class="punto" style="background:var(--naranja)"></i>Interior</span></div>
+        <div id="g-territorio"></div>
+        <div class="pie">Porcentaje del valor SHAP absoluto medio dentro de cada zona, para las 12 variables más influyentes.</div>
+      </div>
+    </div>
+
+    <div class="cta-mapa">
+      <div><h3>Explora las predicciones vivienda a vivienda</h3>
+        <p>Mapa con el precio real, el precio predicho y el intervalo de cada vivienda, con ubicaciones aproximadas.</p></div>
+      <a class="boton primario" href="mapa.html">Abrir el mapa →</a>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="envoltura columnas">
+    <div>
+      <h4>Notas de método</h4>
+      <p id="nota-metodo"></p>
+      <p>El modelo predice precios de <b>oferta</b> (lo que se pide en el anuncio), no precios de cierre. Solo se publican resultados agregados; los anuncios individuales no se redistribuyen.</p>
+    </div>
+    <div>
+      <h4>Trabajo Final de Máster</h4>
+      <p>Mario Aroca Páez · Universitat Oberta de Catalunya</p>
+      <p><a href="mapa.html">Mapa interactivo</a> · <a href="https://github.com/MarioArocaPaez/tfm-vivienda-andalucia" target="_blank" rel="noopener">Repositorio</a></p>
+    </div>
+  </div>
+</footer>
+
+<div id="tip" role="tooltip"></div>
+
+<script>
+const D = __DATOS__;
+const C = {azul: "#2A78D6", naranja: "#EB6834", gris: "#A3ADBA"};
+
+/* ---------- Formato español ---------- */
+function num(v, d = 0) {
+  const p = Math.abs(v).toFixed(d).split(".");
+  p[0] = p[0].replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  return (v < 0 ? "−" : "") + p.join(",");
+}
+const eur = v => num(v) + "\u00a0€";
+const pct = (v, d = 1) => num(v, d) + "\u00a0%";
+const signo = (v, d = 1) => (v > 0 ? "+" : "") + num(v, d) + "\u00a0%";
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+
+/* ---------- Tabla de datos plegable bajo cada gráfico ---------- */
+function tablaDatos(cols, filas) {
+  return `<details class="datos"><summary>Ver datos</summary><div class="tabla"><table><thead><tr>${
+    cols.map(c => `<th>${c}</th>`).join("")}</tr></thead><tbody>${
+    filas.map(f => `<tr>${f.map(v => `<td>${v}</td>`).join("")}</tr>`).join("")}</tbody></table></div></details>`;
+}
+
+/* ---------- Barras horizontales (con cero opcional en medio) ---------- */
+// filas: {et, sub, v, color, tip, val, err}; op: {min, max, ref, refTxt}
+function barras(el, filas, op = {}) {
+  const min = op.min ?? 0, max = op.max ?? Math.max(...filas.map(f => f.v + (f.err || 0))) * 1.02;
+  const x = v => (v - min) / (max - min) * 100;
+  const z = x(0);
+  let h = `<div class="barras">`;
+  for (const f of filas) {
+    const a = Math.min(x(f.v), z), b = Math.max(x(f.v), z);
+    h += `<div class="fila" data-tip="${esc(f.tip || "")}">
+      <div class="et">${f.et}${f.sub ? `<small>${f.sub}</small>` : ""}</div>
+      <div class="pista">
+        ${min < 0 ? `<div class="cero" style="left:${z}%"></div>` : ""}
+        <div class="barra ${f.v < 0 ? "neg" : ""}" style="left:${a}%;width:${Math.max(b - a, .4)}%;background:${f.color || C.azul}"></div>
+        ${f.err ? `<div class="bigote" style="left:${x(f.v - f.err)}%;width:${x(f.v + f.err) - x(f.v - f.err)}%"></div>` : ""}
+        ${op.ref != null ? `<div class="ref" style="left:${x(op.ref)}%"></div>` : ""}
+      </div>
+      <div class="val">${f.val}</div></div>`;
+  }
+  el.innerHTML = h + `</div>` + (op.tabla || "");
+}
+
+/* ---------- Dos barras por fila (series comparadas) ---------- */
+function barrasDobles(el, filas, series, op = {}) {
+  const vals = filas.flatMap(f => [f.a, f.b]);
+  const min = op.min ?? Math.min(0, ...vals), max = op.max ?? Math.max(...vals) * 1.05;
+  const x = v => (v - min) / (max - min) * 100, z = x(0);
+  let h = `<div class="barras">`;
+  for (const f of filas) {
+    const seg = (v, cls, col) => { const a = Math.min(x(v), z), b = Math.max(x(v), z);
+      return `<div class="barra ${cls} ${v < 0 ? "neg" : ""}" style="left:${a}%;width:${Math.max(b - a, .4)}%;background:${col}"></div>`; };
+    h += `<div class="fila" data-tip="${esc(f.tip)}"><div class="et">${f.et}</div>
+      <div class="pista doble">${min < 0 ? `<div class="cero" style="left:${z}%"></div>` : ""}
+        ${seg(f.a, "b1", series[0])}${seg(f.b, "b2", series[1])}</div>
+      <div class="val">${f.va}<small>${f.vb}</small></div></div>`;
+  }
+  el.innerHTML = h + `</div>` + (op.tabla || "");
+}
+
+function eje(marcas, x, txt) {
+  return `<div class="eje">${marcas.map(t => `<span style="left:${x(t)}%">${txt(t)}</span>`).join("")}</div>`;
+}
+
+/* ---------- Puntos unidos (costa frente a interior) ---------- */
+function mancuernas(el, filas, op) {
+  const vals = filas.flatMap(f => [f.a, f.b]);
+  const min = 0, max = Math.ceil(Math.max(...vals) / 2) * 2;
+  const x = v => (v - min) / (max - min) * 100;
+  let h = `<div class="barras apilar">`;
+  for (const f of filas) {
+    h += `<div class="fila" data-tip="${esc(f.tip)}"><div class="et">${f.et}</div>
+      <div class="pista"><div class="union" style="left:${x(Math.min(f.a, f.b))}%;width:${Math.abs(x(f.a) - x(f.b))}%"></div>
+        <div class="pt" style="left:${x(f.b)}%;background:${C.naranja}"></div>
+        <div class="pt" style="left:${x(f.a)}%;background:${C.azul}"></div></div>
+      <div class="val">${f.val}</div></div>`;
+  }
+  const ticks = [];
+  for (let t = 0; t <= max; t += max > 10 ? 2 : 1) ticks.push(t);
+  h += eje(ticks, x, t => num(t) + "\u00a0%");
+  el.innerHTML = h + `</div>` + (op.tabla || "");
+}
+
+const K = D.kpis;
+
+/* ---------- KPIs ---------- */
+const lin = D.modelos.find(m => m.modelo === "Regresión lineal");
+const kpis = [
+  {n: "Error mediano", c: num(K.mdape, 1) + "<small>%</small>", t: `MdAPE en prueba · regresión lineal: <b>${pct(K.mdape_lineal)}</b>`, d: 1},
+  {n: "Error absoluto medio", c: num(K.mae) + "<small>€</small>", t: `MAE sobre un precio mediano de ${eur(K.precio_mediano)}`, d: 1},
+  {n: "R²", c: num(K.r2, 3), t: `El modelo explica el ${num(K.r2 * 100, 0)} % de la variación del precio`, d: 1},
+  {n: "Aciertos ±20 %", c: num(K.dentro20, 1) + "<small>%</small>", t: "de las predicciones a menos de un 20 % del precio real"},
+  {n: "Cobertura 80 %", c: num(K.cobertura80, 1) + "<small>%</small>", t: `del precio real dentro del intervalo · al 90 %: <b>${pct(K.cobertura90)}</b>`},
+  {n: "Mejora del MAE", c: "−" + num(K.mejora_mae_base, 1) + "<small>%</small>", t: "frente al LightGBM con las variables iniciales"},
+];
+$("resumen").innerHTML = kpis.map(k => `<div class="kpi ${k.d ? "destacado" : ""}"><div class="nombre">${k.n}</div>
+  <div class="cifra">${k.c}</div><div class="contexto">${k.t}</div></div>`).join("");
+
+/* ---------- 01 Datos ---------- */
+$("intro-datos").innerHTML = `<b>${num(K.viviendas)}</b> viviendas en venta de <b>${num(K.municipios)}</b> municipios de las ${K.provincias} provincias andaluzas, enriquecidas con distancias a la costa y a la capital, renta municipal, estadísticas del mercado y el texto del anuncio. Las métricas se calculan sobre un conjunto de prueba de ${num(D.n_prueba)} viviendas que el modelo no vio durante el entrenamiento.`;
+const e0 = D.embudo[0].n;
+$("clave-embudo").textContent = `Tras validar la ficha de cada anuncio y aplicar las reglas de limpieza se conserva el ${pct(D.embudo.at(-1).n / e0 * 100, 0)} de lo extraído.`;
+$("g-embudo").innerHTML = D.embudo.map((e, i) => `<div class="etapa" data-tip="${esc(`<b>${e.etapa}</b><br>${num(e.n)} anuncios · ${pct(e.n / e0 * 100, 0)} del total`)}"
+  style="width:${60 + 40 * e.n / e0}%;background:${["#7FAEE6", "#4F90DF", C.azul][i]}">
+  <div><div class="t">${e.etapa}</div><div class="p">${i ? pct(e.n / e0 * 100, 0) + " del total" : "Punto de partida"}</div></div><div class="n">${num(e.n)}</div></div>`).join("");
+
+const provs = [...D.provincias].sort((a, b) => b.n - a.n);
+$("clave-prov").textContent = `${provs[0].provincia} y ${provs[1].provincia} concentran el ${num((provs[0].n + provs[1].n) / K.viviendas * 100, 0)} % de la muestra.`;
+barras($("g-provincias"), provs.map(p => ({et: p.provincia, v: p.n, val: num(p.n),
+  tip: `<b>${p.provincia}</b><br>${num(p.n)} viviendas · ${pct(p.n / K.viviendas * 100)} de la muestra`})));
+
+const tp = D.tipos, tTot = tp["Pisos y otros"] + tp["Casas"];
+$("g-tipos").innerHTML = `<div class="reparto">
+  <div style="flex:${tp["Pisos y otros"]};background:${C.azul}" data-tip="${esc(`<b>Pisos y otros</b><br>${num(tp["Pisos y otros"])} viviendas`)}">${pct(tp["Pisos y otros"] / tTot * 100, 0)}</div>
+  <div style="flex:${tp["Casas"]};background:${C.naranja}" data-tip="${esc(`<b>Casas</b><br>${num(tp["Casas"])} viviendas`)}">${pct(tp["Casas"] / tTot * 100, 0)}</div></div>
+  <div class="leyenda" style="margin:0 0 14px"><span><i style="background:${C.azul}"></i>Pisos y otros · ${num(tp["Pisos y otros"])}</span><span><i style="background:${C.naranja}"></i>Casas · ${num(tp["Casas"])}</span></div>`;
+$("g-minis").innerHTML = [
+  [num(K.viviendas), "viviendas"], [num(K.municipios), "municipios"],
+  [eur(K.precio_mediano), "precio mediano"], [num(D.n_prueba), "en prueba (20 %)"],
+].map(([c, n]) => `<div class="mini"><div class="cifra">${c}</div><div class="nombre">${n}</div></div>`).join("");
+
+/* ---------- 02 Modelos ---------- */
+const mods = [...D.modelos].sort((a, b) => a.cv_mae - b.cv_mae);
+const mejor = mods[0];
+$("clave-modelos").textContent = `${mejor.modelo} obtiene el menor error (${eur(mejor.cv_mae)}), un ${num((1 - mejor.cv_mae / lin.cv_mae) * 100, 0)} % menos que la regresión lineal.`;
+barras($("g-modelos"), mods.map(m => ({et: m.modelo, v: m.cv_mae, err: m.cv_mae_desv, val: eur(m.cv_mae),
+  color: m === mejor ? C.azul : C.gris,
+  tip: `<b>${m.modelo}</b><br>MAE en validación cruzada: ${eur(m.cv_mae)}<br>Desviación entre particiones: ± ${eur(m.cv_mae_desv)}`})),
+  {tabla: tablaDatos(["Modelo", "MAE CV", "Desv."], mods.map(m => [m.modelo, eur(m.cv_mae), eur(m.cv_mae_desv)]))});
+$("tabla-modelos").innerHTML = `<thead><tr><th>Modelo</th><th>MdAPE</th><th>R²</th></tr></thead><tbody>${
+  mods.map(m => `<tr class="${m === mejor ? "elegido" : ""}"><td>${m.modelo}${m === mejor ? '<span class="chip">elegido</span>' : ""}</td>
+  <td>${pct(m.test_mdape)}</td><td>${num(m.test_r2, 3)}</td></tr>`).join("")}</tbody>`;
+
+/* ---------- 03 Mejora ---------- */
+const ev = D.evolucion, e1 = ev[0], eF = ev.at(-1);
+$("clave-evolucion").textContent = `El MAE en prueba baja de ${eur(e1.test_mae)} a ${eur(eF.test_mae)} y el R² sube de ${num(e1.test_r2, 3)} a ${num(eF.test_r2, 3)}.`;
+$("g-pasos").innerHTML = ev.map((e, i) => `<div class="paso ${i === ev.length - 1 ? "final" : ""}"><div class="f">${i + 1}. ${e.fase}</div>
+  <div class="m"><span>MdAPE</span><b>${pct(e.test_mdape)}</b></div><div class="m"><span>R²</span><b>${num(e.test_r2, 3)}</b></div></div>`).join("");
+barrasDobles($("g-evolucion"), ev.map((e, i) => ({et: `${i + 1}. ${e.fase}`, a: e.cv_mae, b: e.test_mae,
+  va: eur(e.cv_mae), vb: eur(e.test_mae),
+  tip: `<b>${e.fase}</b><br>MAE validación cruzada: ${eur(e.cv_mae)}<br>MAE prueba: ${eur(e.test_mae)}<br>MdAPE prueba: ${pct(e.test_mdape)} · R²: ${num(e.test_r2, 3)}`})),
+  [C.gris, C.azul], {tabla: tablaDatos(["Fase", "MAE CV", "MAE prueba", "MdAPE", "R²"],
+    ev.map(e => [e.fase, eur(e.cv_mae), eur(e.test_mae), pct(e.test_mdape), num(e.test_r2, 3)]))});
+
+const ab = D.ablacion, abMax = [...ab].slice(0, -1).sort((a, b) => a.cambio - b.cambio)[0];
+$("clave-ablacion").textContent = `La geografía es el grupo que más aporta (${signo(abMax.cambio)}); los tres juntos reducen el error un ${num(-ab.at(-1).cambio, 1)} %.`;
+const abMin = Math.floor(Math.min(...ab.map(a => a.cambio)) - 0.5);
+barras($("g-ablacion"), ab.map((a, i) => ({et: a.grupo, v: a.cambio, val: signo(a.cambio),
+  color: i === ab.length - 1 ? "#1F5FAE" : C.azul,
+  tip: `<b>${a.grupo}</b><br>Cambio del MAE en validación cruzada: ${signo(a.cambio)}`})), {min: abMin, max: 0.6});
+
+/* ---------- 04 Variables ---------- */
+const imp = D.importancia, top3 = imp.slice(0, 3).reduce((s, v) => s + v.valor, 0);
+$("clave-importancia").textContent = `La superficie es la variable que más pesa; las tres primeras suman el ${num(top3, 0)} % de la influencia total.`;
+barras($("g-importancia"), imp.map((v, i) => ({et: v.variable, v: v.valor, val: pct(v.valor), color: i < 3 ? C.azul : "#7FAEE6",
+  tip: `<b>${v.variable}</b><br>${pct(v.valor)} de la influencia total (SHAP)`})));
+
+const eq = D.equipamiento;
+$("clave-equip").textContent = `Una piscina eleva el precio predicho en torno a un ${num(eq[0].costa, 0)} %; el ascensor apenas influye.`;
+barrasDobles($("g-equip"), eq.map(q => ({et: q.equipamiento, a: q.costa, b: q.interior, va: signo(q.costa), vb: signo(q.interior),
+  tip: `<b>${q.equipamiento}</b><br>Costa: ${signo(q.costa)}<br>Interior: ${signo(q.interior)}`})), [C.azul, C.naranja], {min: -1});
+
+/* ---------- 05 Fiabilidad ---------- */
+$("intro-fiabilidad").innerHTML = `Cada predicción va acompañada de un intervalo conformal. En prueba, el ${pct(K.cobertura80)} de los precios reales cae dentro del intervalo del 80 % y el ${pct(K.cobertura90)} dentro del 90 %: la calibración global se cumple. Por segmentos, el modelo funciona mejor en el centro del mercado.`;
+const qs = D.quintiles;
+$("clave-sesgo").textContent = `El modelo tiende al centro: sobreestima las viviendas más baratas (${signo(qs[0].sesgo)}) y subestima las más caras (${signo(qs.at(-1).sesgo)}).`;
+const sMax = Math.ceil(Math.max(...qs.map(q => Math.abs(q.sesgo))) + 1);
+barras($("g-sesgo"), qs.map(q => ({et: q.q, sub: q.rango, v: q.sesgo, val: signo(q.sesgo),
+  color: q.sesgo > 0 ? C.naranja : C.azul,
+  tip: `<b>${q.q} · ${q.rango}</b><br>Sesgo mediano: ${signo(q.sesgo)}<br>Error mediano: ${pct(q.mdape)}`})), {min: -sMax, max: sMax,
+  tabla: tablaDatos(["Quintil", "Rango", "Sesgo", "MdAPE"], qs.map(q => [q.q, q.rango, signo(q.sesgo), pct(q.mdape)]))});
+
+$("clave-cobertura").textContent = `Se cumple en los quintiles centrales (≈85 %) pero cae en los extremos: ${pct(qs[0].cobertura)} en el más barato y ${pct(qs.at(-1).cobertura)} en el más caro.`;
+barras($("g-cobertura"), qs.map(q => ({et: q.q, sub: q.rango, v: q.cobertura, val: pct(q.cobertura),
+  color: q.cobertura < 80 ? "#7FAEE6" : C.azul,
+  tip: `<b>${q.q} · ${q.rango}</b><br>Cobertura del intervalo del 80 %: ${pct(q.cobertura)}`})), {max: 100, ref: 80});
+
+const ep = D.segmentos_prov;
+$("clave-provincias-err").textContent = `Del ${pct(ep[0].mdape)} de ${ep[0].segmento} al ${pct(ep.at(-1).mdape)} de ${ep.at(-1).segmento}: el error es mayor en las provincias del interior con menos datos.`;
+barras($("g-err-prov"), ep.map(p => ({et: p.segmento, v: p.mdape, val: pct(p.mdape), color: p.mdape > K.mdape ? "#7FAEE6" : C.azul,
+  tip: `<b>${p.segmento}</b><br>Error porcentual mediano: ${pct(p.mdape)}<br>Global: ${pct(K.mdape)}`})), {ref: K.mdape});
+$("g-err-prov").insertAdjacentHTML("beforeend", `<div class="leyenda" style="margin:10px 0 0"><span><i class="linea"></i>Error mediano global (${pct(K.mdape)})</span></div>`);
+
+const an = D.anchura;
+$("clave-anchura").textContent = `Para un piso típico el precio real suele estar entre un ${num(-an.piso_otros[0], 0)} % por debajo y un ${num(an.piso_otros[1], 0)} % por encima de la predicción; en las casas, el margen es mayor.`;
+(() => {
+  const lo = -40, hi = 50, x = v => (v - lo) / (hi - lo) * 100;
+  const fila = (et, r, col) => `<div class="fila" data-tip="${esc(`<b>${et}</b><br>Intervalo del 80 %: de ${signo(r[0])} a ${signo(r[1])} sobre la predicción`)}">
+    <div class="et">${et}</div><div class="pista" style="height:30px"><div class="cero" style="left:${x(0)}%"></div>
+    <div class="rango" style="left:${x(r[0])}%;width:${x(r[1]) - x(r[0])}%;background:${col}"></div></div>
+    <div class="val">${signo(r[0], 0)} / ${signo(r[1], 0)}</div></div>`;
+  $("g-anchura").innerHTML = `<div class="barras apilar">${fila("Pisos y otros", an.piso_otros, C.azul)}${fila("Casas", an.casa, C.naranja)}
+    ${eje([-40, -20, 0, 20, 40], x, t => t ? signo(t, 0) : "0")}</div>`;
+})();
+const st = D.segmentos_tipo;
+$("g-err-tipo").innerHTML = [["Pisos y otros", st["Pisos y otros"]], ["Casas", st["Casas"]]].map(([n, v]) =>
+  `<div class="mini"><div class="cifra">${pct(v)}</div><div class="nombre">error mediano · ${n.toLowerCase()}</div></div>`).join("");
+
+/* ---------- 06 Territorio ---------- */
+$("intro-territorio").innerHTML = `La muestra se reparte casi a partes iguales entre la costa (${num(D.n_costa)} viviendas a menos de 10 km del mar) y el interior (${num(D.n_interior)}). El modelo es el mismo, pero no mira lo mismo en cada zona.`;
+mancuernas($("g-territorio"), D.territorio.map(t => ({et: t.variable, a: t.costa, b: t.interior,
+  val: `<span style="color:${t.costa > t.interior ? C.azul : C.naranja}">${signo(t.costa - t.interior)}</span><small>costa − interior</small>`,
+  tip: `<b>${t.variable}</b><br>Costa: ${pct(t.costa)} · Interior: ${pct(t.interior)}`})),
+  {tabla: tablaDatos(["Variable", "Costa", "Interior"], D.territorio.map(t => [t.variable, pct(t.costa), pct(t.interior)]))});
+
+$("nota-metodo").innerHTML = `Métricas sobre el conjunto de prueba (${num(D.n_prueba)} viviendas, 20 % de la muestra, estratificado) salvo las marcadas como validación cruzada. Modelo final: LightGBM con variables de texto, geografía y renta, más una corrección por <i>embeddings</i> del texto e intervalos conformales Mondrian. Importancias calculadas con SHAP.`;
+
+/* ---------- Tooltip (ratón y táctil) ---------- */
+const tip = $("tip");
+let fijo = null;
+function mostrar(el, x, y) {
+  tip.innerHTML = el.dataset.tip; tip.classList.add("ver");
+  const r = tip.getBoundingClientRect(), w = innerWidth, h = innerHeight;
+  let l = x + 14, t = y + 14;
+  if (l + r.width > w - 8) l = Math.max(8, x - r.width - 14);
+  if (t + r.height > h - 8) t = y - r.height - 14;
+  tip.style.left = l + "px"; tip.style.top = t + "px";
+}
+function ocultar() { tip.classList.remove("ver"); document.querySelectorAll(".foco").forEach(e => e.classList.remove("foco")); fijo = null; }
+document.addEventListener("pointermove", ev => {
+  if (ev.pointerType !== "mouse") return;
+  const el = ev.target.closest("[data-tip]");
+  if (el && el.dataset.tip) mostrar(el, ev.clientX, ev.clientY); else if (!fijo) tip.classList.remove("ver");
+});
+document.addEventListener("click", ev => {
+  const el = ev.target.closest("[data-tip]");
+  if (!el || !el.dataset.tip || el === fijo) { ocultar(); return; }
+  ocultar(); fijo = el; el.classList.add("foco"); mostrar(el, ev.clientX, ev.clientY);
+});
+addEventListener("scroll", () => { if (fijo) ocultar(); }, {passive: true});
+
+/* ---------- Sección activa en la navegación ---------- */
+const enlaces = [...document.querySelectorAll("nav.secciones a[href^='#']")];
+const obs = new IntersectionObserver(es => es.forEach(e => {
+  if (!e.isIntersecting) return;
+  enlaces.forEach(a => a.classList.toggle("activo", a.getAttribute("href") === "#" + e.target.id));
+  const act = enlaces.find(a => a.classList.contains("activo"));
+  if (act) { const n = act.parentElement, izq = act.offsetLeft - n.offsetLeft;
+    if (izq < n.scrollLeft || izq + act.offsetWidth > n.scrollLeft + n.clientWidth) n.scrollTo({left: izq - 16, behavior: "smooth"}); }
+}), {rootMargin: "-45% 0px -50% 0px"});
+["resumen", "datos", "modelos", "mejora", "variables", "fiabilidad", "territorio"].forEach(id => obs.observe($(id)));
+</script>
+</body>
+</html>
+'''
+
+
+def main():
+    datos = datos_panel()
+    html = PLANTILLA.replace("__DATOS__", json.dumps(datos, ensure_ascii=False, separators=(",", ":")))
+    os.makedirs(os.path.dirname(FICHERO), exist_ok=True)
+    with open(FICHERO, "w", encoding="utf-8") as f:
+        f.write(html)
+    k = datos["kpis"]
+    print(f"Panel guardado en {FICHERO}")
+    print(f"  MdAPE {k['mdape']} % · MAE {k['mae']:,.0f} € · R² {k['r2']} · cobertura 80 % {k['cobertura80']} %")
+    print("Para el mapa enlazado (docs/mapa.html): python src/mapa_predicciones.py --publico")
+
+
+if __name__ == "__main__":
+    main()

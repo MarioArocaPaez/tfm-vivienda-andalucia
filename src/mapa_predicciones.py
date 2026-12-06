@@ -17,7 +17,7 @@ así que se genera en local, en una carpeta que git ignora. Se abre con cualquie
 navegador (necesita conexión para cargar el mapa base).
 
 Versión pública: con --publico se genera una versión anonimizada para publicar en
-GitHub Pages (docs/index.html): sin título ni enlace de los anuncios y con las
+GitHub Pages (docs/mapa.html): sin título ni enlace de los anuncios y con las
 coordenadas llevadas a una cuadrícula de ~1 km y desplazadas al azar dentro de su
 celda, de modo que no se puede localizar el anuncio original.
 
@@ -51,7 +51,7 @@ from preprocesado import DATOS  # noqa: E402
 
 FICHERO = os.path.join(SALIDA, "mapa_predicciones.html")
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-FICHERO_PUBLICO = os.path.join(RAIZ, "docs", "index.html")
+FICHERO_PUBLICO = os.path.join(RAIZ, "docs", "mapa.html")
 CELDA_GRADOS = 0.01  # cuadrícula de anonimización: ~1,1 km en latitud y ~0,9 km en longitud
 UMBRAL_ACIERTO = 0.10  # |error| por debajo del cual el punto se pinta en gris
 
@@ -359,7 +359,7 @@ def main():
     ap = argparse.ArgumentParser(description="Genera el mapa interactivo de las predicciones.")
     ap.add_argument("--servir", action="store_true", help="servir el mapa en la red local para verlo en el móvil")
     ap.add_argument("--puerto", type=int, default=8000)
-    ap.add_argument("--publico", action="store_true", help="versión anonimizada para GitHub Pages (docs/index.html)")
+    ap.add_argument("--publico", action="store_true", help="versión anonimizada para GitHub Pages (docs/mapa.html)")
     args = ap.parse_args()
     df = cargar()
     fichero, nota = FICHERO, ""
@@ -367,6 +367,7 @@ def main():
         df, fichero = anonimizar(df), FICHERO_PUBLICO
         nota = (" <br><br>Ubicaciones aproximadas (±1 km) y sin datos que identifiquen el anuncio. "
                 "Trabajo Final de Máster, UOC · "
+                '<a href="./">panel de resultados</a> · '
                 '<a href="https://github.com/MarioArocaPaez/tfm-vivienda-andalucia" target="_blank" rel="noopener">código</a>')
         os.makedirs(os.path.dirname(fichero), exist_ok=True)
     html = (PLANTILLA.replace("__DATOS__", json.dumps(registros(df), ensure_ascii=False, separators=(",", ":")))

@@ -354,7 +354,17 @@ El mapa se adapta al móvil: el panel pasa a ser una hoja inferior desplegable y
 
 El mapa completo contiene los anuncios extraídos, que no se publican, así que se genera en local y git lo ignora.
 
-**Versión pública:** [marioarocapaez.github.io/tfm-vivienda-andalucia](https://marioarocapaez.github.io/tfm-vivienda-andalucia/). Es una versión anonimizada, publicada con GitHub Pages desde `docs/index.html`: no incluye el título ni el enlace de los anuncios, y las coordenadas se llevan a una cuadrícula de ~1 km con un desplazamiento aleatorio dentro de cada celda, de modo que no se puede localizar el anuncio original. Se regenera con `python src/mapa_predicciones.py --publico`.
+**Versión pública:** [marioarocapaez.github.io/tfm-vivienda-andalucia/mapa.html](https://marioarocapaez.github.io/tfm-vivienda-andalucia/mapa.html). Es una versión anonimizada, publicada con GitHub Pages desde `docs/mapa.html`: no incluye el título ni el enlace de los anuncios, y las coordenadas se llevan a una cuadrícula de ~1 km con un desplazamiento aleatorio dentro de cada celda, de modo que no se puede localizar el anuncio original. Se regenera con `python src/mapa_predicciones.py --publico`.
+
+### Panel de resultados
+
+`src/dashboard.py` genera un panel web con los resultados clave del trabajo, pensado para la presentación: indicadores principales (MdAPE, MAE, R², cobertura de los intervalos), el embudo de datos, la comparación de algoritmos, la evolución del modelo y el estudio de ablación, la importancia de las variables (SHAP), la fiabilidad de las predicciones por segmento y las diferencias entre la costa y el interior. Todas las cifras se calculan a partir de los resultados guardados por los scripts anteriores y solo se publican agregados. Es una página autónoma, sin librerías externas, que se adapta al móvil.
+
+```bash
+python src/dashboard.py   # -> docs/index.html
+```
+
+Se publica en la raíz de GitHub Pages, [marioarocapaez.github.io/tfm-vivienda-andalucia](https://marioarocapaez.github.io/tfm-vivienda-andalucia/), con enlaces al mapa y al repositorio.
 
 ### Ejecución completa
 
@@ -420,10 +430,12 @@ tfm-vivienda-andalucia/
 │   ├── modelo_final.py               modelo final e intervalos de predicción
 │   ├── predecir.py                   predicción de nuevas viviendas con el modelo final
 │   ├── mapa_predicciones.py          mapa interactivo de precio real frente a predicho
+│   ├── dashboard.py                  panel web con los resultados clave
 │   └── ejecutar_todo.py              ejecución completa del flujo
 │
 ├── docs/
-│   └── index.html                    mapa público anonimizado (GitHub Pages)
+│   ├── index.html                    panel de resultados (GitHub Pages)
+│   └── mapa.html                     mapa público anonimizado
 │
 ├── ejemplos/
 │   └── viviendas.json                viviendas de ejemplo para predecir.py
