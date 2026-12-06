@@ -358,7 +358,7 @@ El mapa completo contiene los anuncios extraídos, que no se publican, así que 
 
 ### Panel de resultados
 
-`src/dashboard.py` genera un panel web con los resultados clave del trabajo, pensado para la presentación: indicadores principales (MdAPE, MAE, R², cobertura de los intervalos), el embudo de datos, la comparación de algoritmos, la evolución del modelo y el estudio de ablación, la importancia de las variables (SHAP), la fiabilidad de las predicciones por segmento y las diferencias entre la costa y el interior. Todas las cifras se calculan a partir de los resultados guardados por los scripts anteriores y solo se publican agregados. Es una página autónoma, sin librerías externas, que se adapta al móvil.
+`src/dashboard.py` genera un panel web con los resultados clave del trabajo, pensado para la presentación: indicadores principales (MdAPE, MAE, R², cobertura de los intervalos), el embudo de datos, la comparación de algoritmos, la evolución del modelo y el estudio de ablación, la importancia de las variables (SHAP), la fiabilidad de las predicciones por segmento y las diferencias entre la costa y el interior. Todas las cifras se calculan a partir de los resultados guardados por los scripts anteriores y solo se publican agregados. Su estilo se inspira en la identidad visual de la UOC (azules corporativos #000078 y #73EDFF) y usa la tipografía libre Barlow, incluida en `docs/fuentes/`. No depende de librerías externas y se adapta al móvil.
 
 ```bash
 python src/dashboard.py   # -> docs/index.html
@@ -435,7 +435,8 @@ tfm-vivienda-andalucia/
 │
 ├── docs/
 │   ├── index.html                    panel de resultados (GitHub Pages)
-│   └── mapa.html                     mapa público anonimizado
+│   ├── mapa.html                     mapa público anonimizado
+│   └── fuentes/                      tipografía Barlow del panel (SIL OFL)
 │
 ├── ejemplos/
 │   └── viviendas.json                viviendas de ejemplo para predecir.py

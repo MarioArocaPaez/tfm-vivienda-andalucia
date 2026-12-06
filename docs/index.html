@@ -5,185 +5,213 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Panel de resultados · Precio de la vivienda en Andalucía</title>
 <meta name="description" content="Resultados clave del TFM: predicción del precio de oferta de la vivienda en Andalucía con aprendizaje automático.">
-<meta name="theme-color" content="#0E2238">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%232A78D6'/><path d='M7 17l9-8 9 8v8H7z' fill='white'/></svg>">
+<meta name="theme-color" content="#73EDFF">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' fill='%2373EDFF'/><path d='M7 17l9-8 9 8v8H7z' fill='%23000078'/></svg>">
 <style>
+@font-face{font-family:"Barlow";font-weight:400;font-display:swap;src:url(fuentes/barlow-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:"Barlow";font-weight:600;font-display:swap;src:url(fuentes/barlow-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:"Barlow";font-weight:700;font-display:swap;src:url(fuentes/barlow-latin-700-normal.woff2) format("woff2")}
 :root{
-  --azul:#2A78D6; --azul-osc:#1F5FAE; --azul-claro:#DCE9F9; --naranja:#EB6834; --naranja-claro:#FCE3D8;
-  --gris:#A3ADBA; --gris-claro:#EEF1F5; --fondo:#F4F6F9; --tarjeta:#FFFFFF; --borde:#E2E7EE;
-  --texto:#18222F; --suave:#5A6676; --tenue:#8792A1; --marino:#0E2238;
-  --radio:14px; --sombra:0 1px 2px rgba(16,34,56,.05),0 4px 16px rgba(16,34,56,.05);
+  /* Azules corporativos de la UOC: azul oscuro (tipografía) y azul claro (marca) */
+  --uoc:#000078; --cian:#73EDFF; --cian-suave:#DDFAFF;
+  /* Colores de datos derivados (validados para daltonismo y contraste sobre blanco) */
+  --azul:#3D3DC2; --azul-claro:#A3A3E3; --naranja:#E0662A; --gris:#BDBFCC;
+  --fondo:#F6F5F2; --tarjeta:#FFFFFF; --borde:#E4E1DA; --linea:#EEECE7;
+  --texto:#000078; --cuerpo:#2B2B5E; --suave:#5C5C85; --tenue:#8A8AA6;
+  --radio:4px;
 }
 *{box-sizing:border-box}
-html{scroll-behavior:smooth;scroll-padding-top:64px;-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--fondo);color:var(--texto);
-  font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
-  font-feature-settings:"tnum" 1;}
-a{color:var(--azul)}
-.envoltura{max-width:1240px;margin:0 auto;padding:0 24px}
-
-/* Cabecera */
-header.portada{background:linear-gradient(135deg,#0E2238 0%,#16365A 60%,#1D4A7A 100%);color:#fff;
-  padding:44px 0 92px;position:relative;overflow:hidden}
-header.portada::after{content:"";position:absolute;right:-120px;top:-120px;width:420px;height:420px;border-radius:50%;
-  background:radial-gradient(circle,rgba(42,120,214,.35),rgba(42,120,214,0) 70%)}
-.etiqueta{display:inline-block;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#B9CCE4;
-  border:1px solid rgba(255,255,255,.18);border-radius:999px;padding:4px 12px;margin-bottom:16px}
-h1{font-size:clamp(26px,4vw,40px);line-height:1.15;margin:0 0 12px;font-weight:700;letter-spacing:-.01em;max-width:820px}
-.lema{color:#C8D6E8;font-size:clamp(15px,1.6vw,17px);max-width:760px;margin:0 0 24px}
-.autor{color:#9FB3CC;font-size:13px;margin-bottom:24px}
-.acciones{display:flex;gap:10px;flex-wrap:wrap;position:relative;z-index:1}
-.boton{display:inline-flex;align-items:center;gap:8px;padding:11px 18px;border-radius:10px;font-weight:600;
-  font-size:14px;text-decoration:none;transition:transform .15s,background .15s}
-.boton:hover{transform:translateY(-1px)}
-.boton.primario{background:var(--naranja);color:#fff}
-.boton.primario:hover{background:#D95A28}
-.boton.secundario{background:rgba(255,255,255,.1);color:#fff;border:1px solid rgba(255,255,255,.22)}
-.boton svg{width:16px;height:16px}
+html{scroll-behavior:smooth;scroll-padding-top:60px;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--fondo);color:var(--cuerpo);
+  font:16px/1.5 "Barlow",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;font-variant-numeric:tabular-nums}
+a{color:var(--uoc)}
+h1,h2,h3{color:var(--texto)}
+.envoltura{max-width:1240px;margin:0 auto;padding:0 32px}
 
 /* Navegación */
-nav.secciones{position:sticky;top:0;z-index:20;background:rgba(255,255,255,.92);backdrop-filter:saturate(1.4) blur(10px);
-  -webkit-backdrop-filter:saturate(1.4) blur(10px);border-bottom:1px solid var(--borde)}
-nav.secciones .envoltura{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;padding-top:8px;padding-bottom:8px}
+nav.secciones{position:sticky;top:0;z-index:20;background:#fff;border-bottom:1px solid var(--borde)}
+nav.secciones .envoltura{display:flex;align-items:center;gap:2px;overflow-x:auto;scrollbar-width:none;height:56px}
 nav.secciones .envoltura::-webkit-scrollbar{display:none}
-nav.secciones a{flex:none;text-decoration:none;color:var(--suave);font-size:14px;font-weight:600;padding:8px 12px;border-radius:8px;white-space:nowrap}
-nav.secciones a:hover{background:var(--gris-claro);color:var(--texto)}
-nav.secciones a.activo{background:var(--azul-claro);color:var(--azul-osc)}
-nav.secciones a.mapa{margin-left:auto;color:var(--naranja)}
+nav.secciones .marca{flex:none;font-weight:700;color:var(--uoc);text-decoration:none;margin-right:18px;display:flex;align-items:center;gap:8px;font-size:15px}
+nav.secciones .marca i{width:22px;height:22px;background:var(--cian);clip-path:polygon(0 0,100% 0,100% 100%,35% 100%);display:inline-block}
+nav.secciones a.sec{flex:none;text-decoration:none;color:var(--suave);font-size:15px;font-weight:600;padding:16px 12px;white-space:nowrap;border-bottom:3px solid transparent;margin-bottom:-1px}
+nav.secciones a.sec:hover{color:var(--uoc)}
+nav.secciones a.sec.activo{color:var(--uoc);border-bottom-color:var(--cian)}
+nav.secciones a.mapa{margin-left:auto;flex:none;background:var(--uoc);color:#fff;text-decoration:none;font-weight:600;font-size:14px;padding:8px 14px;border-radius:2px;white-space:nowrap}
+
+/* Portada */
+header.portada{background:var(--cian);color:var(--uoc);position:relative;overflow:hidden}
+.portada-rejilla{display:grid;grid-template-columns:1fr 360px;min-height:440px}
+.portada-texto{padding:56px 48px 56px 0;position:relative;z-index:1}
+.etiqueta{display:inline-block;font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;background:var(--uoc);color:var(--cian);padding:5px 10px;margin-bottom:22px}
+h1{font-size:clamp(32px,4.6vw,56px);line-height:1.02;margin:0 0 20px;font-weight:700;letter-spacing:-.015em;max-width:780px}
+.lema{font-size:clamp(17px,1.7vw,20px);line-height:1.4;max-width:680px;margin:0 0 18px;color:var(--uoc)}
+.autor{font-size:15px;font-weight:600;margin-bottom:28px}
+.acciones{display:flex;gap:10px;flex-wrap:wrap}
+.boton{display:inline-flex;align-items:center;gap:8px;padding:12px 20px;border-radius:2px;font-weight:700;font-size:15px;text-decoration:none;transition:background .15s,color .15s}
+.boton.primario{background:var(--uoc);color:#fff}
+.boton.primario:hover{background:#1A1A99}
+.boton.secundario{border:2px solid var(--uoc);color:var(--uoc);padding:10px 18px}
+.boton.secundario:hover{background:var(--uoc);color:var(--cian)}
+.boton svg{width:18px;height:18px}
+.portada-cifra{background:var(--uoc);color:#fff;position:relative;display:flex;flex-direction:column;justify-content:flex-end;padding:40px 0 48px 64px;margin-right:-100vw;padding-right:100vw;
+  clip-path:polygon(120px 0,100% 0,100% 100%,0 100%)}
+.portada-cifra .grande{font-size:clamp(56px,6vw,84px);font-weight:700;line-height:.95;color:var(--cian);letter-spacing:-.02em}
+.portada-cifra .que{font-size:18px;font-weight:600;margin:6px 0 18px}
+.portada-cifra .det{display:flex;gap:22px;font-size:14px;color:#C9C9F0}
+.portada-cifra .det b{display:block;font-size:26px;color:#fff;line-height:1.1}
 
 /* KPI */
-.kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:14px;margin-top:-64px;position:relative;z-index:2}
-.kpi{background:var(--tarjeta);border:1px solid var(--borde);border-radius:var(--radio);box-shadow:var(--sombra);
-  padding:16px 16px 14px;display:flex;flex-direction:column;min-width:0}
-.kpi .nombre{font-size:12px;font-weight:600;color:var(--suave);text-transform:uppercase;letter-spacing:.05em}
-.kpi .cifra{font-size:clamp(24px,2.4vw,30px);font-weight:700;letter-spacing:-.02em;margin:6px 0 2px;color:var(--texto);white-space:nowrap}
-.kpi .cifra small{font-size:.55em;font-weight:600;color:var(--suave);margin-left:2px}
-.kpi .contexto{font-size:12.5px;color:var(--suave);line-height:1.35}
-.kpi .contexto b{color:var(--azul-osc)}
-.kpi.destacado{border-top:3px solid var(--azul)}
+.kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:0;margin-top:32px;background:var(--tarjeta);border:1px solid var(--borde)}
+.kpi{padding:20px 20px 18px;display:flex;flex-direction:column;min-width:0;border-right:1px solid var(--linea);position:relative}
+.kpi:last-child{border-right:0}
+.kpi .nombre{font-size:13px;font-weight:700;color:var(--suave);text-transform:uppercase;letter-spacing:.06em}
+.kpi .cifra{font-size:clamp(30px,2.8vw,40px);font-weight:700;letter-spacing:-.02em;margin:4px 0 4px;color:var(--uoc);white-space:nowrap;line-height:1.1}
+.kpi .cifra small{font-size:.5em;font-weight:600;margin-left:3px}
+.kpi .contexto{font-size:14px;color:var(--suave);line-height:1.35}
+.kpi .contexto b{color:var(--uoc)}
+.kpi.destacado::before{content:"";position:absolute;left:0;right:0;top:-1px;height:4px;background:var(--cian)}
 
 /* Secciones */
-section{padding:44px 0 4px}
-.cabecera-seccion{display:flex;align-items:baseline;gap:12px;margin-bottom:6px}
-.cabecera-seccion .num{font-size:13px;font-weight:700;color:var(--azul)}
-h2{font-size:22px;margin:0;letter-spacing:-.01em}
-.intro{color:var(--suave);margin:0 0 18px;max-width:820px}
+section{padding:56px 0 4px}
+.cabecera-seccion{display:flex;align-items:center;gap:14px;margin-bottom:10px}
+.cabecera-seccion .num{flex:none;width:40px;height:40px;display:grid;place-items:center;background:var(--cian);color:var(--uoc);font-weight:700;font-size:16px;
+  clip-path:polygon(0 0,100% 0,100% 100%,28% 100%)}
+h2{font-size:clamp(24px,2.6vw,32px);margin:0;letter-spacing:-.01em;line-height:1.1}
+.intro{color:var(--cuerpo);margin:0 0 22px;max-width:860px;font-size:17px}
 .rejilla{display:grid;grid-template-columns:repeat(12,1fr);gap:16px}
 .c3{grid-column:span 3}.c4{grid-column:span 4}.c5{grid-column:span 5}.c6{grid-column:span 6}.c7{grid-column:span 7}.c8{grid-column:span 8}.c12{grid-column:span 12}
-.tarjeta{background:var(--tarjeta);border:1px solid var(--borde);border-radius:var(--radio);box-shadow:var(--sombra);
-  padding:20px 20px 16px;min-width:0;display:flex;flex-direction:column}
-.tarjeta h3{font-size:15px;margin:0 0 2px}
-.tarjeta .clave{font-size:13.5px;color:var(--suave);margin:0 0 16px}
-.tarjeta .pie{font-size:12px;color:var(--tenue);margin-top:auto;padding-top:12px}
-.leyenda{display:flex;gap:16px;flex-wrap:wrap;font-size:12.5px;color:var(--suave);margin:-6px 0 12px}
+.tarjeta{background:var(--tarjeta);border:1px solid var(--borde);border-radius:var(--radio);padding:22px 22px 16px;min-width:0;display:flex;flex-direction:column}
+.tarjeta h3{font-size:18px;margin:0 0 4px;line-height:1.25}
+.tarjeta .clave{font-size:15px;color:var(--suave);margin:0 0 18px;line-height:1.4}
+.tarjeta .pie{font-size:13px;color:var(--tenue);margin-top:auto;padding-top:14px;line-height:1.4}
+.leyenda{display:flex;gap:16px;flex-wrap:wrap;font-size:14px;color:var(--suave);margin:-6px 0 14px}
 .leyenda span{display:inline-flex;align-items:center;gap:6px}
-.leyenda i{width:10px;height:10px;border-radius:3px;display:inline-block}
+.leyenda i{width:11px;height:11px;border-radius:2px;display:inline-block}
 .leyenda i.punto{border-radius:50%}
-.leyenda i.linea{width:14px;height:0;border-top:2px dashed var(--texto);border-radius:0}
+.leyenda i.linea{width:14px;height:0;border-top:2px dashed var(--uoc);border-radius:0}
 
 /* Gráficos de barras (HTML) */
 .barras{display:grid;grid-template-columns:minmax(90px,max-content) 1fr auto;column-gap:12px;row-gap:10px;align-items:center}
 .barras .fila{display:contents}
-.barras .et{font-size:13px;color:var(--texto);line-height:1.25;max-width:210px}
-.barras .et small{display:block;color:var(--tenue);font-size:11.5px}
+.barras .et{font-size:14.5px;color:var(--cuerpo);line-height:1.25;max-width:220px}
+.barras .et small{display:block;color:var(--tenue);font-size:12.5px}
 .pista{position:relative;height:20px}
 .pista.doble{height:28px}
-.barra{position:absolute;top:3px;bottom:3px;border-radius:0 4px 4px 0;background:var(--azul);transition:opacity .15s}
-.barra.neg{border-radius:4px 0 0 4px}
+.barra{position:absolute;top:3px;bottom:3px;border-radius:0 3px 3px 0;background:var(--azul);transition:opacity .15s}
+.barra.neg{border-radius:3px 0 0 3px}
 .pista.doble .barra{bottom:auto;height:11px}
 .pista.doble .barra.b2{top:15px}
-.barras .val{font-size:13px;font-weight:600;text-align:right;white-space:nowrap;color:var(--texto)}
-.barras .val small{display:block;font-weight:500;color:var(--tenue);font-size:11.5px}
-.cero{position:absolute;top:-4px;bottom:-4px;width:1px;background:#9AA5B4}
-.ref{position:absolute;top:-6px;bottom:-6px;border-left:2px dashed var(--texto);opacity:.55}
-.bigote{position:absolute;top:50%;height:2px;background:var(--texto);opacity:.6;transform:translateY(-50%)}
+.barras .val{font-size:14.5px;font-weight:700;text-align:right;white-space:nowrap;color:var(--uoc)}
+.barras .val small{display:block;font-weight:600;color:var(--tenue);font-size:12.5px}
+.cero{position:absolute;top:-4px;bottom:-4px;width:1px;background:#8A8AA6}
+.ref{position:absolute;top:-6px;bottom:-6px;border-left:2px dashed var(--uoc);opacity:.6}
+.bigote{position:absolute;top:50%;height:2px;background:var(--uoc);opacity:.7;transform:translateY(-50%)}
 .bigote::before,.bigote::after{content:"";position:absolute;top:-4px;width:2px;height:10px;background:inherit}
 .bigote::before{left:0}.bigote::after{right:0}
-.fila:hover .barra,.fila.foco .barra{opacity:.82}
-.fila[data-tip]{cursor:default}
-.barras .eje{grid-column:2;position:relative;height:16px;font-size:11px;color:var(--tenue);margin-top:2px}
+.fila:hover .barra,.fila.foco .barra{opacity:.8}
+.barras .eje{grid-column:2;position:relative;height:16px;font-size:12px;color:var(--tenue);margin-top:2px}
 .eje span{position:absolute;transform:translateX(-50%);white-space:nowrap}
 .pt{position:absolute;top:50%;width:12px;height:12px;border-radius:50%;transform:translate(-50%,-50%);box-shadow:0 0 0 2px #fff}
-.union{position:absolute;top:50%;height:2px;background:#C6CED8;transform:translateY(-50%)}
-.rango{position:absolute;top:4px;bottom:4px;border-radius:4px}
-.marca{position:absolute;top:-2px;font-size:11.5px;font-weight:600;color:var(--suave);transform:translateX(-50%);white-space:nowrap}
+.union{position:absolute;top:50%;height:2px;background:#C9C9DB;transform:translateY(-50%)}
+.rango{position:absolute;top:4px;bottom:4px;border-radius:3px}
 
 /* Embudo */
-.embudo{display:flex;flex-direction:column;gap:8px}
-.etapa{position:relative;border-radius:10px;padding:12px 14px;background:var(--azul);color:#fff;display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0 auto}
-.etapa .n{font-size:20px;font-weight:700}
-.etapa .t{font-size:13px;opacity:.95}
-.etapa .p{font-size:12px;opacity:.85}
+.embudo{display:flex;flex-direction:column;gap:6px}
+.etapa{position:relative;padding:12px 16px;background:var(--azul);color:#fff;display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0 auto}
+.etapa .n{font-size:24px;font-weight:700}
+.etapa .t{font-size:14.5px;font-weight:600}
+.etapa .p{font-size:13px;opacity:.9}
 
 /* Mini indicadores */
-.minis{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
-.mini{background:var(--fondo);border-radius:10px;padding:12px}
-.mini .cifra{font-size:clamp(18px,1.7vw,22px);font-weight:700;letter-spacing:-.01em;white-space:nowrap}
-.mini .nombre{font-size:12.5px;color:var(--suave)}
-.reparto{display:flex;height:30px;border-radius:8px;overflow:hidden;gap:2px;margin:6px 0 8px}
-.reparto div{display:flex;align-items:center;justify-content:center;color:#fff;font-size:12.5px;font-weight:600}
+.minis{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.mini{background:var(--fondo);padding:12px 14px;border-left:3px solid var(--cian)}
+.mini .cifra{font-size:clamp(20px,1.8vw,24px);font-weight:700;color:var(--uoc);white-space:nowrap}
+.mini .nombre{font-size:14px;color:var(--suave)}
+.reparto{display:flex;height:32px;overflow:hidden;gap:2px;margin:6px 0 8px}
+.reparto div{display:flex;align-items:center;justify-content:center;color:#fff;font-size:14px;font-weight:700}
 
 /* Tabla */
-table{width:100%;border-collapse:collapse;font-size:13px}
-th,td{padding:8px 6px;text-align:right;border-bottom:1px solid var(--gris-claro);white-space:nowrap}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{padding:9px 6px;text-align:right;border-bottom:1px solid var(--linea);white-space:nowrap}
 th:first-child,td:first-child{text-align:left}
-th{font-size:11.5px;color:var(--suave);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
-tr.elegido td{background:#F3F8FE;font-weight:600}
-td .chip{display:inline-block;font-size:10.5px;font-weight:700;color:var(--azul-osc);background:var(--azul-claro);border-radius:999px;padding:1px 7px;margin-left:6px;vertical-align:1px}
-details.datos{margin-top:10px;font-size:12.5px}
-details.datos summary{cursor:pointer;color:var(--suave);list-style:none;display:inline-flex;align-items:center;gap:6px}
+th{font-size:12.5px;color:var(--suave);font-weight:700;text-transform:uppercase;letter-spacing:.05em;border-bottom:2px solid var(--uoc)}
+td{color:var(--cuerpo)}
+tr.elegido td{background:var(--cian-suave);font-weight:700;color:var(--uoc)}
+td .chip{display:inline-block;font-size:11px;font-weight:700;color:var(--cian);background:var(--uoc);padding:1px 7px;margin-left:6px;vertical-align:2px;text-transform:uppercase;letter-spacing:.04em}
+details.datos{margin-top:12px;font-size:14px}
+details.datos summary{cursor:pointer;color:var(--uoc);font-weight:600;list-style:none;display:inline-flex;align-items:center;gap:6px}
 details.datos summary::-webkit-details-marker{display:none}
-details.datos summary::before{content:"▸";font-size:10px;transition:transform .15s}
+details.datos summary::before{content:"▸";font-size:11px;transition:transform .15s}
 details.datos[open] summary::before{transform:rotate(90deg)}
 details.datos .tabla{overflow-x:auto;margin-top:8px}
 
 /* Pasos de mejora */
-.pasos{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:16px}
-.paso{border:1px solid var(--borde);border-radius:10px;padding:10px 12px;position:relative}
-.paso.final{border-color:var(--azul);background:#F5F9FE}
-.paso .f{font-size:12px;color:var(--suave);font-weight:600;line-height:1.3;min-height:31px}
-.paso .m{display:flex;justify-content:space-between;font-size:12.5px;margin-top:6px;color:var(--suave)}
-.paso .m b{color:var(--texto)}
+.pasos{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:18px}
+.paso{border:1px solid var(--borde);padding:10px 12px;position:relative;background:var(--fondo)}
+.paso.final{border-color:var(--uoc);background:var(--cian-suave)}
+.paso .f{font-size:14px;color:var(--uoc);font-weight:700;line-height:1.25;min-height:36px}
+.paso .m{display:flex;justify-content:space-between;font-size:14px;margin-top:6px;color:var(--suave)}
+.paso .m b{color:var(--uoc)}
 
 /* Tooltip */
-#tip{position:fixed;z-index:50;pointer-events:none;background:var(--marino);color:#fff;font-size:12.5px;line-height:1.4;
-  padding:8px 10px;border-radius:8px;max-width:260px;box-shadow:0 6px 20px rgba(0,0,0,.2);opacity:0;transition:opacity .1s}
+#tip{position:fixed;z-index:50;pointer-events:none;background:var(--uoc);color:#fff;font-size:14px;line-height:1.4;
+  padding:9px 12px;max-width:270px;box-shadow:0 6px 20px rgba(0,0,60,.25);opacity:0;transition:opacity .1s;border-left:4px solid var(--cian)}
 #tip.ver{opacity:1}
-#tip b{font-weight:700}
 
-/* Pie */
-footer{margin-top:48px;background:#fff;border-top:1px solid var(--borde);padding:28px 0 36px;color:var(--suave);font-size:13px}
-footer .columnas{display:grid;grid-template-columns:2fr 1fr;gap:24px}
-footer h4{margin:0 0 6px;color:var(--texto);font-size:13px}
-footer p{margin:0 0 8px}
-.cta-mapa{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;
-  background:linear-gradient(135deg,#0E2238,#1D4A7A);color:#fff;border-radius:var(--radio);padding:22px 24px;margin-top:40px}
-.cta-mapa h3{margin:0 0 4px;font-size:18px}
-.cta-mapa p{margin:0;color:#C8D6E8;font-size:14px}
+/* Llamada al mapa y pie */
+.cta-mapa{display:grid;grid-template-columns:1fr auto;align-items:center;gap:20px;background:var(--uoc);color:#fff;padding:32px 36px;margin-top:48px;position:relative;overflow:hidden}
+.cta-mapa::after{content:"";position:absolute;right:0;top:0;bottom:0;width:180px;background:var(--cian);clip-path:polygon(60% 0,100% 0,100% 100%,0 100%);opacity:.95}
+.cta-mapa h3{margin:0 0 6px;font-size:24px;color:#fff}
+.cta-mapa p{margin:0;color:#C9C9F0;font-size:16px}
+.cta-mapa .boton{position:relative;z-index:1;background:#fff;color:var(--uoc);margin-right:120px}
+.cta-mapa .boton:hover{background:var(--cian)}
+footer{margin-top:56px;background:var(--uoc);color:#C9C9F0;padding:36px 0 44px;font-size:15px}
+footer .columnas{display:grid;grid-template-columns:2fr 1fr;gap:32px}
+footer h4{margin:0 0 8px;color:var(--cian);font-size:14px;text-transform:uppercase;letter-spacing:.06em}
+footer p{margin:0 0 10px}
+footer b{color:#fff}
+footer a{color:#fff}
 
 /* Responsive */
 @media (max-width:1080px){
   .kpis{grid-template-columns:repeat(3,1fr)}
+  .kpi:nth-child(3){border-right:0}
+  .kpi:nth-child(-n+3){border-bottom:1px solid var(--linea)}
   .c4,.c5,.c7{grid-column:span 6}.c3,.c8{grid-column:span 12}
   #t-muestra .minis{grid-template-columns:repeat(4,1fr)}
+  .portada-rejilla{grid-template-columns:1fr 300px}
+  .portada-cifra{padding-left:56px}
 }
 @media (max-width:760px){
-  .envoltura{padding:0 16px}
-  header.portada{padding:28px 0 84px}
-  .kpis{grid-template-columns:repeat(2,1fr);gap:10px;margin-top:-60px}
-  .kpi{padding:12px}
-  .kpi .contexto{font-size:12px}
+  body{font-size:15.5px}
+  .envoltura{padding:0 18px}
+  nav.secciones .envoltura{height:50px}
+  nav.secciones .marca span{display:none}
+  nav.secciones a.sec{font-size:14.5px;padding:14px 9px}
+  nav.secciones a.mapa{margin-left:8px}
+  .portada-rejilla{grid-template-columns:1fr;min-height:0}
+  .portada-texto{padding:32px 0 28px}
+  .portada-cifra{margin:0 -18px;padding:28px 18px 30px 64px;clip-path:polygon(56px 0,100% 0,100% 100%,0 100%)}
+  .portada-cifra .det{gap:18px}
+  .acciones{flex-direction:column}
+  .boton{justify-content:center}
+  .kpis{grid-template-columns:repeat(2,1fr);margin-top:20px}
+  .kpi{padding:14px;border-bottom:1px solid var(--linea)}
+  .kpi:nth-child(odd){border-right:1px solid var(--linea)}
+  .kpi:nth-child(even){border-right:0}
+  .kpi:nth-last-child(-n+2){border-bottom:0}
+  .kpi .contexto{font-size:13.5px}
   .c3,.c4,.c5,.c6,.c7,.c8,.c12{grid-column:span 12}
   #t-muestra .minis{grid-template-columns:repeat(2,1fr)}
-  section{padding-top:32px}
-  h2{font-size:20px}
-  .tarjeta{padding:16px 14px 14px}
+  section{padding-top:40px}
+  .tarjeta{padding:18px 16px 14px}
   .barras{grid-template-columns:minmax(72px,38%) 1fr auto;column-gap:8px}
-  .barras .et{font-size:12.5px}
+  .barras .et{font-size:14px}
   .pasos{gap:6px}
   .paso{padding:8px}
-  .paso .f{font-size:11.5px;min-height:44px}
-  .paso .m{font-size:11.5px}
+  .paso .f{font-size:12.5px;min-height:46px}
+  .paso .m{font-size:12.5px}
   .barras.apilar{display:block}
   .barras.apilar .fila{display:grid;grid-template-columns:1fr auto;grid-template-areas:"et val" "pista pista";column-gap:8px;row-gap:6px;margin-bottom:12px}
   .barras.apilar .et{grid-area:et;max-width:none}
@@ -191,9 +219,11 @@ footer p{margin:0 0 8px}
   .barras.apilar .val small{display:inline;margin-left:4px}
   .barras.apilar .pista{grid-area:pista;margin:0 8px}
   .barras.apilar .eje{margin:0 8px}
+  .cta-mapa{grid-template-columns:1fr;padding:26px 20px 24px}
+  .cta-mapa::after{width:70px}
+  .cta-mapa .boton{margin-right:0}
+  .cta-mapa div{padding-right:40px}
   footer .columnas{grid-template-columns:1fr}
-  nav.secciones a{font-size:13px;padding:7px 10px}
-  .boton{flex:1;justify-content:center}
 }
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
 </style>
@@ -202,34 +232,37 @@ footer p{margin:0 0 8px}
 
 <nav class="secciones" aria-label="Secciones">
   <div class="envoltura">
-    <a href="#resumen">Resumen</a>
-    <a href="#datos">Datos</a>
-    <a href="#modelos">Modelos</a>
-    <a href="#mejora">Mejora</a>
-    <a href="#variables">Variables</a>
-    <a href="#fiabilidad">Fiabilidad</a>
-    <a href="#territorio">Territorio</a>
+    <a class="marca" href="#"><i></i><span>TFM · UOC</span></a>
+    <a class="sec" href="#resumen">Resumen</a>
+    <a class="sec" href="#datos">Datos</a>
+    <a class="sec" href="#modelos">Modelos</a>
+    <a class="sec" href="#mejora">Mejora</a>
+    <a class="sec" href="#variables">Variables</a>
+    <a class="sec" href="#fiabilidad">Fiabilidad</a>
+    <a class="sec" href="#territorio">Territorio</a>
     <a class="mapa" href="mapa.html">Mapa ↗</a>
   </div>
 </nav>
 
 <header class="portada">
-  <div class="envoltura">
-    <span class="etiqueta">Trabajo Final de Máster · UOC</span>
-    <h1>Predicción del precio de oferta de la vivienda en Andalucía con aprendizaje automático</h1>
-    <p class="lema">Un modelo que estima cuánto se pide por una vivienda a partir de sus características, su ubicación y el texto del anuncio, y que acompaña cada estimación de un intervalo calibrado.</p>
-    <div class="autor">Mario Aroca Páez · Diciembre de 2026</div>
-    <div class="acciones">
-      <a class="boton primario" href="mapa.html">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg>
-        Mapa interactivo de predicciones</a>
-      <a class="boton secundario" href="https://github.com/MarioArocaPaez/tfm-vivienda-andalucia" target="_blank" rel="noopener">
-        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.53-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.71 1.26 3.37.96.1-.75.4-1.26.73-1.55-2.56-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.42-2.69 5.4-5.25 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5z"/></svg>
-        Código en GitHub</a>
+  <div class="envoltura portada-rejilla">
+    <div class="portada-texto">
+      <span class="etiqueta">Trabajo Final de Máster</span>
+      <h1>Predicción del precio de la vivienda en Andalucía con aprendizaje automático</h1>
+      <p class="lema">Un modelo que estima cuánto se pide por una vivienda a partir de sus características, su ubicación y el texto del anuncio, y que acompaña cada estimación de un intervalo calibrado.</p>
+      <div class="autor">Mario Aroca Páez · Universitat Oberta de Catalunya · Diciembre de 2026</div>
+      <div class="acciones">
+        <a class="boton primario" href="mapa.html">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg>
+          Mapa de predicciones</a>
+        <a class="boton secundario" href="https://github.com/MarioArocaPaez/tfm-vivienda-andalucia" target="_blank" rel="noopener">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.53-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.71 1.26 3.37.96.1-.75.4-1.26.73-1.55-2.56-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.42-2.69 5.4-5.25 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5z"/></svg>
+          Código en GitHub</a>
+      </div>
     </div>
+    <div class="portada-cifra" id="portada-cifra"></div>
   </div>
 </header>
-
 
 <main class="envoltura">
   <div class="kpis" id="resumen"></div>
@@ -265,7 +298,7 @@ footer p{margin:0 0 8px}
       <div class="tarjeta c7">
         <h3>Error absoluto medio en validación cruzada</h3>
         <p class="clave" id="clave-modelos"></p>
-        <div class="leyenda"><span><i style="background:var(--azul)"></i>Modelo elegido</span><span><i style="background:var(--gris)"></i>Resto</span><span><i class="linea" style="border-top-style:solid;opacity:.6"></i>± 1 desviación entre particiones</span></div>
+        <div class="leyenda"><span><i style="background:var(--uoc)"></i>Modelo elegido</span><span><i style="background:var(--gris)"></i>Resto</span><span><i class="linea" style="border-top-style:solid;opacity:.6"></i>± 1 desviación entre particiones</span></div>
         <div id="g-modelos"></div>
       </div>
       <div class="tarjeta c5">
@@ -292,6 +325,7 @@ footer p{margin:0 0 8px}
         <h3>Aportación de cada grupo de variables</h3>
         <p class="clave" id="clave-ablacion"></p>
         <div id="g-ablacion"></div>
+        <div class="minis" id="g-ablacion-minis" style="margin-top:22px"></div>
         <div class="pie">Cambio del MAE en validación cruzada al añadir cada grupo al modelo inicial (estudio de ablación). Negativo = menos error.</div>
       </div>
     </div>
@@ -366,7 +400,7 @@ footer p{margin:0 0 8px}
     <div class="cta-mapa">
       <div><h3>Explora las predicciones vivienda a vivienda</h3>
         <p>Mapa con el precio real, el precio predicho y el intervalo de cada vivienda, con ubicaciones aproximadas.</p></div>
-      <a class="boton primario" href="mapa.html">Abrir el mapa →</a>
+      <a class="boton" href="mapa.html">Abrir el mapa →</a>
     </div>
   </section>
 </main>
@@ -380,7 +414,7 @@ footer p{margin:0 0 8px}
     </div>
     <div>
       <h4>Trabajo Final de Máster</h4>
-      <p>Mario Aroca Páez · Universitat Oberta de Catalunya</p>
+      <p><b>Mario Aroca Páez</b><br>Universitat Oberta de Catalunya</p>
       <p><a href="mapa.html">Mapa interactivo</a> · <a href="https://github.com/MarioArocaPaez/tfm-vivienda-andalucia" target="_blank" rel="noopener">Repositorio</a></p>
     </div>
   </div>
@@ -390,7 +424,7 @@ footer p{margin:0 0 8px}
 
 <script>
 const D = {"kpis":{"viviendas":6763,"municipios":156,"provincias":8,"extraidos":10857,"mae":73322.0,"mdape":15.1,"r2":0.78,"rmse":165888.0,"cobertura80":79.6,"cobertura90":91.0,"dentro20":61.8,"mejora_mae_base":9.7,"mdape_lineal":23.0,"precio_mediano":246000.0},"embudo":[{"etapa":"Anuncios extraídos","n":10857},{"etapa":"Con ficha de detalle validada","n":7923},{"etapa":"Tras las 11 reglas de limpieza","n":6763}],"provincias":[{"provincia":"Almería","n":633},{"provincia":"Cádiz","n":1204},{"provincia":"Córdoba","n":730},{"provincia":"Granada","n":623},{"provincia":"Huelva","n":533},{"provincia":"Jaén","n":819},{"provincia":"Málaga","n":1641},{"provincia":"Sevilla","n":580}],"tipos":{"Pisos y otros":4047,"Casas":2716},"modelos":[{"modelo":"Regresión lineal","cv_mae":101042.0,"cv_mae_desv":7697.0,"test_mdape":23.0,"test_r2":0.611},{"modelo":"Random Forest","cv_mae":83405.0,"cv_mae_desv":6934.0,"test_mdape":17.6,"test_r2":0.695},{"modelo":"XGBoost","cv_mae":78642.0,"cv_mae_desv":7218.0,"test_mdape":16.3,"test_r2":0.748},{"modelo":"LightGBM","cv_mae":78091.0,"cv_mae_desv":6078.0,"test_mdape":16.4,"test_r2":0.738},{"modelo":"CatBoost","cv_mae":78863.0,"cv_mae_desv":5902.0,"test_mdape":16.9,"test_r2":0.732}],"evolucion":[{"fase":"LightGBM inicial","cv_mae":78091.0,"test_mae":81199.0,"test_mdape":16.4,"test_r2":0.738},{"fase":"+ texto, geografía y renta","cv_mae":72296.0,"test_mae":74836.0,"test_mdape":14.7,"test_r2":0.758},{"fase":"+ corrección por texto (final)","cv_mae":71551.0,"test_mae":73322.0,"test_mdape":15.1,"test_r2":0.78}],"ablacion":[{"grupo":"Geografía","cambio":-4.2},{"grupo":"Texto del anuncio","cambio":-3.4},{"grupo":"Renta municipal","cambio":-0.7},{"grupo":"Los tres juntos","cambio":-7.2}],"segmentos_prov":[{"segmento":"Granada","mdape":12.0},{"segmento":"Huelva","mdape":13.8},{"segmento":"Sevilla","mdape":14.2},{"segmento":"Cádiz","mdape":14.5},{"segmento":"Málaga","mdape":14.8},{"segmento":"Almería","mdape":14.9},{"segmento":"Córdoba","mdape":17.4},{"segmento":"Jaén","mdape":18.3}],"segmentos_tipo":{"Pisos y otros":14.4,"Casas":16.6},"quintiles":[{"q":"Q1","sesgo":12.7,"mdape":19.6,"cobertura":69.5,"rango":"25–133 mil €"},{"q":"Q2","sesgo":-0.0,"mdape":13.3,"cobertura":85.2,"rango":"135–199 mil €"},{"q":"Q3","sesgo":-0.3,"mdape":11.3,"cobertura":84.9,"rango":"200–280 mil €"},{"q":"Q4","sesgo":-1.7,"mdape":14.1,"cobertura":85.7,"rango":"281–432 mil €"},{"q":"Q5","sesgo":-11.1,"mdape":18.6,"cobertura":72.9,"rango":"434–3.695 mil €"}],"anchura":{"piso_otros":[-24.9,32.5],"casa":[-32.0,47.1]},"importancia":[{"variable":"Superficie","valor":12.0},{"variable":"Baños","valor":8.1},{"variable":"Distancia a la costa","valor":6.5},{"variable":"Piscina","valor":6.5},{"variable":"Valor medio provincial (MIVAU)","valor":6.3},{"variable":"Ubicación (latitud)","valor":5.6},{"variable":"Garaje","valor":4.6},{"variable":"Distancia a la capital","valor":3.8},{"variable":"Compraventas en el municipio","valor":3.3},{"variable":"Jardín","valor":3.2}],"territorio":[{"variable":"Compraventas en el municipio","costa":2.5,"interior":4.2},{"variable":"Población del municipio","costa":2.2,"interior":3.6},{"variable":"Renta del municipio","costa":2.3,"interior":3.5},{"variable":"Distancia a la capital","costa":3.4,"interior":4.1},{"variable":"Garaje","costa":4.3,"interior":4.9},{"variable":"Baños","costa":7.9,"interior":8.3},{"variable":"Valor medio provincial (MIVAU)","costa":6.1,"interior":6.4},{"variable":"Jardín","costa":3.2,"interior":3.1},{"variable":"Distancia a la costa","costa":6.7,"interior":6.3},{"variable":"Piscina","costa":6.8,"interior":6.1},{"variable":"Ubicación (latitud)","costa":6.1,"interior":5.2},{"variable":"Superficie","costa":12.5,"interior":11.5}],"equipamiento":[{"equipamiento":"Piscina","costa":11.2,"interior":11.4},{"equipamiento":"Garaje","costa":5.5,"interior":6.8},{"equipamiento":"Jardín","costa":5.9,"interior":7.0},{"equipamiento":"Aire acondicionado","costa":1.8,"interior":2.6},{"equipamiento":"Terraza","costa":1.5,"interior":1.6},{"equipamiento":"Ascensor","costa":-0.1,"interior":0.1}],"n_prueba":1362,"n_costa":3479,"n_interior":3284};
-const C = {azul: "#2A78D6", naranja: "#EB6834", gris: "#A3ADBA"};
+const C = {uoc: "#000078", azul: "#3D3DC2", claro: "#A3A3E3", naranja: "#E0662A", gris: "#BDBFCC"};
 
 /* ---------- Formato español ---------- */
 function num(v, d = 0) {
@@ -475,11 +509,16 @@ function mancuernas(el, filas, op) {
 
 const K = D.kpis;
 
+/* ---------- Portada ---------- */
+$("portada-cifra").innerHTML = `<div class="grande">${num(K.mdape, 1)}&nbsp;%</div>
+  <div class="que">de error mediano en viviendas que el modelo no había visto</div>
+  <div class="det"><span><b>${num(K.viviendas)}</b>viviendas</span><span><b>${num(K.municipios)}</b>municipios</span><span><b>${K.provincias}</b>provincias</span></div>`;
+
 /* ---------- KPIs ---------- */
 const lin = D.modelos.find(m => m.modelo === "Regresión lineal");
 const kpis = [
   {n: "Error mediano", c: num(K.mdape, 1) + "<small>%</small>", t: `MdAPE en prueba · regresión lineal: <b>${pct(K.mdape_lineal)}</b>`, d: 1},
-  {n: "Error absoluto medio", c: num(K.mae) + "<small>€</small>", t: `MAE sobre un precio mediano de ${eur(K.precio_mediano)}`, d: 1},
+  {n: "MAE", c: num(K.mae) + "<small>€</small>", t: `error absoluto medio, sobre un precio mediano de ${eur(K.precio_mediano)}`, d: 1},
   {n: "R²", c: num(K.r2, 3), t: `El modelo explica el ${num(K.r2 * 100, 0)} % de la variación del precio`, d: 1},
   {n: "Aciertos ±20 %", c: num(K.dentro20, 1) + "<small>%</small>", t: "de las predicciones a menos de un 20 % del precio real"},
   {n: "Cobertura 80 %", c: num(K.cobertura80, 1) + "<small>%</small>", t: `del precio real dentro del intervalo · al 90 %: <b>${pct(K.cobertura90)}</b>`},
@@ -493,7 +532,7 @@ $("intro-datos").innerHTML = `<b>${num(K.viviendas)}</b> viviendas en venta de <
 const e0 = D.embudo[0].n;
 $("clave-embudo").textContent = `Tras validar la ficha de cada anuncio y aplicar las reglas de limpieza se conserva el ${pct(D.embudo.at(-1).n / e0 * 100, 0)} de lo extraído.`;
 $("g-embudo").innerHTML = D.embudo.map((e, i) => `<div class="etapa" data-tip="${esc(`<b>${e.etapa}</b><br>${num(e.n)} anuncios · ${pct(e.n / e0 * 100, 0)} del total`)}"
-  style="width:${60 + 40 * e.n / e0}%;background:${["#7FAEE6", "#4F90DF", C.azul][i]}">
+  style="width:${60 + 40 * e.n / e0}%;background:${["#7A7AD4", C.azul, C.uoc][i]}">
   <div><div class="t">${e.etapa}</div><div class="p">${i ? pct(e.n / e0 * 100, 0) + " del total" : "Punto de partida"}</div></div><div class="n">${num(e.n)}</div></div>`).join("");
 
 const provs = [...D.provincias].sort((a, b) => b.n - a.n);
@@ -516,7 +555,7 @@ const mods = [...D.modelos].sort((a, b) => a.cv_mae - b.cv_mae);
 const mejor = mods[0];
 $("clave-modelos").textContent = `${mejor.modelo} obtiene el menor error (${eur(mejor.cv_mae)}), un ${num((1 - mejor.cv_mae / lin.cv_mae) * 100, 0)} % menos que la regresión lineal.`;
 barras($("g-modelos"), mods.map(m => ({et: m.modelo, v: m.cv_mae, err: m.cv_mae_desv, val: eur(m.cv_mae),
-  color: m === mejor ? C.azul : C.gris,
+  color: m === mejor ? C.uoc : C.gris,
   tip: `<b>${m.modelo}</b><br>MAE en validación cruzada: ${eur(m.cv_mae)}<br>Desviación entre particiones: ± ${eur(m.cv_mae_desv)}`})),
   {tabla: tablaDatos(["Modelo", "MAE CV", "Desv."], mods.map(m => [m.modelo, eur(m.cv_mae), eur(m.cv_mae_desv)]))});
 $("tabla-modelos").innerHTML = `<thead><tr><th>Modelo</th><th>MdAPE</th><th>R²</th></tr></thead><tbody>${
@@ -538,13 +577,17 @@ const ab = D.ablacion, abMax = [...ab].slice(0, -1).sort((a, b) => a.cambio - b.
 $("clave-ablacion").textContent = `La geografía es el grupo que más aporta (${signo(abMax.cambio)}); los tres juntos reducen el error un ${num(-ab.at(-1).cambio, 1)} %.`;
 const abMin = Math.floor(Math.min(...ab.map(a => a.cambio)) - 0.5);
 barras($("g-ablacion"), ab.map((a, i) => ({et: a.grupo, v: a.cambio, val: signo(a.cambio),
-  color: i === ab.length - 1 ? "#1F5FAE" : C.azul,
+  color: i === ab.length - 1 ? C.uoc : C.azul,
   tip: `<b>${a.grupo}</b><br>Cambio del MAE en validación cruzada: ${signo(a.cambio)}`})), {min: abMin, max: 0.6});
+
+$("g-ablacion-minis").innerHTML = [[eur(e1.cv_mae), "MAE en validación cruzada con las variables iniciales"],
+  [eur(ev[1].cv_mae), "MAE con geografía, texto y renta"]].map(([c, n]) =>
+  `<div class="mini"><div class="cifra">${c}</div><div class="nombre">${n}</div></div>`).join("");
 
 /* ---------- 04 Variables ---------- */
 const imp = D.importancia, top3 = imp.slice(0, 3).reduce((s, v) => s + v.valor, 0);
 $("clave-importancia").textContent = `La superficie es la variable que más pesa; las tres primeras suman el ${num(top3, 0)} % de la influencia total.`;
-barras($("g-importancia"), imp.map((v, i) => ({et: v.variable, v: v.valor, val: pct(v.valor), color: i < 3 ? C.azul : "#7FAEE6",
+barras($("g-importancia"), imp.map((v, i) => ({et: v.variable, v: v.valor, val: pct(v.valor), color: i < 3 ? C.uoc : C.azul,
   tip: `<b>${v.variable}</b><br>${pct(v.valor)} de la influencia total (SHAP)`})));
 
 const eq = D.equipamiento;
@@ -564,12 +607,12 @@ barras($("g-sesgo"), qs.map(q => ({et: q.q, sub: q.rango, v: q.sesgo, val: signo
 
 $("clave-cobertura").textContent = `Se cumple en los quintiles centrales (≈85 %) pero cae en los extremos: ${pct(qs[0].cobertura)} en el más barato y ${pct(qs.at(-1).cobertura)} en el más caro.`;
 barras($("g-cobertura"), qs.map(q => ({et: q.q, sub: q.rango, v: q.cobertura, val: pct(q.cobertura),
-  color: q.cobertura < 80 ? "#7FAEE6" : C.azul,
+  color: q.cobertura < 80 ? C.claro : C.azul,
   tip: `<b>${q.q} · ${q.rango}</b><br>Cobertura del intervalo del 80 %: ${pct(q.cobertura)}`})), {max: 100, ref: 80});
 
 const ep = D.segmentos_prov;
 $("clave-provincias-err").textContent = `Del ${pct(ep[0].mdape)} de ${ep[0].segmento} al ${pct(ep.at(-1).mdape)} de ${ep.at(-1).segmento}: el error es mayor en las provincias del interior con menos datos.`;
-barras($("g-err-prov"), ep.map(p => ({et: p.segmento, v: p.mdape, val: pct(p.mdape), color: p.mdape > K.mdape ? "#7FAEE6" : C.azul,
+barras($("g-err-prov"), ep.map(p => ({et: p.segmento, v: p.mdape, val: pct(p.mdape), color: p.mdape > K.mdape ? C.claro : C.azul,
   tip: `<b>${p.segmento}</b><br>Error porcentual mediano: ${pct(p.mdape)}<br>Global: ${pct(K.mdape)}`})), {ref: K.mdape});
 $("g-err-prov").insertAdjacentHTML("beforeend", `<div class="leyenda" style="margin:10px 0 0"><span><i class="linea"></i>Error mediano global (${pct(K.mdape)})</span></div>`);
 
@@ -622,7 +665,7 @@ document.addEventListener("click", ev => {
 addEventListener("scroll", () => { if (fijo) ocultar(); }, {passive: true});
 
 /* ---------- Sección activa en la navegación ---------- */
-const enlaces = [...document.querySelectorAll("nav.secciones a[href^='#']")];
+const enlaces = [...document.querySelectorAll("nav.secciones a.sec")];
 const obs = new IntersectionObserver(es => es.forEach(e => {
   if (!e.isIntersecting) return;
   enlaces.forEach(a => a.classList.toggle("activo", a.getAttribute("href") === "#" + e.target.id));
