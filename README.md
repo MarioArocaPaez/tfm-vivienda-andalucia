@@ -269,6 +269,15 @@ python src/modelado.py --pruebas 40 --grupos texto geo renta   # salida en resul
 python src/ablacion_variables.py --grupos texto geo renta      # aportación de cada grupo
 ```
 
+### Experimento descartado: precio de las viviendas cercanas
+
+`src/experimento_vecinos.py` comprueba si añadir el precio por m² de las viviendas más cercanas (5, 10 y 25 vecinas, también solo del mismo tipo) mejora el LightGBM ampliado. Las variables se calculan dentro de cada pliegue de la validación cruzada para no filtrar el precio. No hay mejora apreciable (RMSE log 0,2832 → 0,2820; MAE y R² en euros algo peores), tampoco reajustando los hiperparámetros: el modelo ya recoge el nivel de precios de la zona con las coordenadas, la distancia a la costa y el contexto municipal, así que estas variables no se incorporan.
+
+```bash
+python src/experimento_vecinos.py              # ~1 min
+python src/experimento_vecinos.py --reajustar  # incluye el reajuste con Optuna (~8 min)
+```
+
 ### Redes neuronales
 
 `src/redes_neuronales.py` evalúa dos usos de redes neuronales sobre el mejor modelo ampliado:
@@ -407,6 +416,7 @@ tfm-vivienda-andalucia/
 │   ├── ablacion_variables.py         aportación de cada grupo de variables
 │   ├── embeddings_texto.py           representación del texto con un modelo de lenguaje
 │   ├── redes_neuronales.py           MLP y corrección por texto
+│   ├── experimento_vecinos.py        experimento descartado: precio de las viviendas cercanas
 │   ├── modelo_final.py               modelo final e intervalos de predicción
 │   ├── predecir.py                   predicción de nuevas viviendas con el modelo final
 │   ├── mapa_predicciones.py          mapa interactivo de precio real frente a predicho

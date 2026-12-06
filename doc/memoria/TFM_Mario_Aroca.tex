@@ -1077,6 +1077,8 @@ El segundo grupo son \textbf{variables geográficas}: la distancia de cada vivie
 
 Con las nuevas variables se repitió el proceso completo de ajuste de hiperparámetros para todos los modelos. Además, para saber qué aportaba cada grupo, se realizó un estudio de ablación: con los hiperparámetros del mejor modelo ampliado fijos, se evaluó el modelo añadiendo cada grupo por separado a las variables iniciales y, al revés, quitando cada grupo del modelo con todas las variables. La segunda comparación mide la aportación marginal de cada grupo, es decir, lo que se pierde si se elimina teniendo ya los demás, y permite detectar grupos que parecen útiles por sí solos pero que no añaden nada nuevo.
 
+Además de estos tres grupos, se probó un cuarto, centrado en la ubicación, que finalmente no se incorporó al modelo: el precio de las viviendas cercanas. Es la misma lógica que sigue un tasador cuando busca viviendas comparables en la zona. Para cada vivienda se calculó la mediana del logaritmo del precio por metro cuadrado de sus 5, 10 y 25 vecinas más cercanas, una media ponderada por la distancia y la distancia a la vecina más lejana de cada grupo, como medida de la densidad de oferta. También se probó una variante que solo tiene en cuenta vecinas del mismo tipo, casas o pisos, ya que su precio por metro cuadrado es muy distinto. Como estas variables se construyen con el precio de otras viviendas, hay que calcularlas con cuidado para no filtrar información: dentro de cada pliegue de la validación cruzada, las viviendas de validación solo buscan vecinas entre las de entrenamiento, y cada vivienda de entrenamiento se excluye a sí misma de sus vecinas. Su aportación se evaluó con los hiperparámetros del modelo ampliado y, además, volviendo a ajustarlos con Optuna.
+
 \subsection{Corrección del error con un modelo de lenguaje}\label{subsec:embeddings}
 
 Los indicadores de texto solo recogen las expresiones que se buscan de forma explícita, y una descripción contiene mucha más información: la calidad de los materiales, el estado real de la vivienda o el tono del anuncio. Para aprovecharla se utilizó un modelo de lenguaje preentrenado, \texttt{multilingual-e5-small} \cite{wang2024multilingual}, que convierte cada texto en un vector de 384 números, conocido como \textit{embedding}. Estos vectores tienen la propiedad de que textos con un significado parecido quedan cerca entre sí aunque no compartan palabras. Por ejemplo, «reformado con calidades de lujo» y «reforma integral de alta gama» tendrían vectores próximos. Se eligió un modelo multilingüe porque los anuncios están escritos en español, y los modelos más extendidos se han entrenado sobre todo con textos en inglés; además, se optó por un modelo de tamaño reducido para que pudiera ejecutarse en un ordenador personal sin tarjeta gráfica. Los vectores se calcularon una sola vez para todos los anuncios y se guardaron, de modo que no es necesario volver a cargar el modelo de lenguaje cada vez que se entrena el modelo de precios.
@@ -1337,6 +1339,27 @@ La pregunta clave era si la ampliación resolvía el problema de los extremos de
 
 Hay que añadir una precaución sobre los términos de texto. Se eligieron revisando los errores fuera de muestra del modelo base en el mismo conjunto de entrenamiento con el que después se calcula la validación cruzada, por lo que la mejora en validación cruzada podría ser ligeramente optimista. El conjunto de prueba, que no se utilizó para elegirlos, confirma la mejora, con un MAE un 7,8\,\% menor.
 
+Las variables basadas en el precio de las viviendas cercanas, en cambio, no aportaron ninguna mejora (Tabla~\ref{tab:res_vecinos}). En el mejor de los casos, el RMSE del logaritmo bajó un 0,4\,\% y el error porcentual mediano pasó del 15,5\,\% al 15,2\,\%, pero el MAE y el $R^2$ en euros empeoraron ligeramente y la mejora no se repitió en todos los pliegues. Restringir las vecinas a las del mismo tipo o volver a ajustar los hiperparámetros tampoco cambió el resultado. Por ello, estas variables no se incorporaron al modelo.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Aportación de las variables de precio de las viviendas cercanas al LightGBM ampliado (validación cruzada en cinco pliegues).}
+\label{tab:res_vecinos}
+\begin{tabular}{@{}l cccc@{}}
+\toprule
+\textbf{Variante} & \textbf{RMSE log} & \textbf{MAE (€)} & \textbf{MdAPE} & $\boldsymbol{R^2}$ \\
+\midrule
+LightGBM ampliado (referencia) & 0,2832 & \textbf{72.296} & 15,5\,\% & \textbf{0,783} \\
++ precio de las vecinas & \textbf{0,2820} & 72.741 & \textbf{15,2\,\%} & 0,774 \\
++ precio de las vecinas del mismo tipo & 0,2843 & 72.987 & 15,3\,\% & 0,774 \\
++ precio de las vecinas, hiperparámetros reajustados & 0,2831 & 73.026 & 15,5\,\% & 0,780 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Este resultado negativo es informativo. Si conocer el precio al que se anuncian las viviendas de alrededor no mejora la predicción, es que el modelo ya recoge el nivel de precios de la zona a través de las coordenadas, la distancia a la costa y el contexto municipal. El error que queda no se debe, por tanto, a que el modelo desconozca dónde está la vivienda, sino a lo que la diferencia de sus vecinas y no aparece en el anuncio, como el estado real, las calidades o las vistas concretas, y a la propia decisión del vendedor al fijar el precio.
+
 \subsection{Corrección por texto y red neuronal}\label{subsec:res_texto_mlp}
 
 La Tabla~\ref{tab:res_redes} compara el LightGBM ampliado con las dos técnicas adicionales. La red neuronal no aportó mejoras. Por sí sola quedó claramente por detrás de LightGBM, con un MAE en validación cruzada de 83.621 € frente a 72.296 €, al nivel de Random Forest. Al combinarla con LightGBM, el peso óptimo de la red fue de solo 0,10 y el MAE apenas cambió: mejoró en tres de los cinco pliegues y empeoró ligeramente en el conjunto de prueba. La explicación está en que sus errores están muy correlacionados con los de LightGBM, con una correlación de 0,85. Con las mismas variables, la red no detecta nada que los árboles no capten ya, un resultado habitual en datos tabulares de este tamaño.
@@ -1503,6 +1526,8 @@ El análisis territorial también concuerda con lo observado por Gutiérrez et a
 Los resultados deben interpretarse teniendo en cuenta varias limitaciones. La más importante es que el modelo predice precios de oferta y no precios de transacción. Como se vio en el análisis exploratorio, el precio de oferta supera de forma sistemática al valor de compraventa que publica el MIVAU, por lo que el modelo estima lo que pide el vendedor y no lo que finalmente se paga. Además, el precio de oferta incluye decisiones del propio vendedor, como fijar un precio de salida optimista o rebajarlo por necesidad de vender, que ninguna variable del anuncio puede recoger.
 
 En segundo lugar, la principal limitación del modelo, la regresión hacia la media en los extremos de precio, se ha reducido pero no se ha eliminado. Tras la ampliación, el modelo sigue sobrestimando el quintil más barato en torno a un 13\,\% e infravalorando el más caro en torno a un 11\,\%, y los intervalos de predicción cubren menos de lo previsto en esos extremos. Como mostraron las explicaciones locales, estos errores se concentran en viviendas atípicas para su entorno, cuyo precio depende de información que el anuncio no contiene, como el estado real o la calidad de los acabados.
+
+El experimento con el precio de las viviendas cercanas refuerza esta interpretación: añadir el precio de la zona no reduce el error, lo que indica que lo que falta no es información sobre la ubicación, sino sobre la propia vivienda y sobre la decisión de precio del vendedor.
 
 En tercer lugar, la muestra tiene limitaciones de representatividad. Procede de un único portal, se concentra en los municipios con más oferta y se recogió en un periodo concreto, entre septiembre y noviembre de 2026. Además, para garantizar la calidad de la información solo se conservaron los anuncios con ficha de detalle validada, y en la extracción inicial se perdieron con mayor frecuencia los anuncios más baratos. Aunque la extracción específica de las capitales permitió una cobertura territorial razonable, el modelo no debe aplicarse sin precaución a municipios o tipos de vivienda poco representados en los datos.
 
