@@ -343,7 +343,7 @@ Se ha comprobado que, aplicado a los anuncios del conjunto de prueba, reproduce 
 
 ### Mapa interactivo de las predicciones
 
-`src/mapa_predicciones.py` genera un mapa de Andalucía con todas las viviendas de la muestra coloreadas según el error del modelo final (sobrestimadas, infravaloradas o con error inferior al 10 %). Al pulsar una vivienda se muestran sus datos, el precio real, el predicho y el intervalo del 80 %, y se puede filtrar por provincia, tipo de vivienda y conjunto. Todas las predicciones son fuera de muestra: la del modelo final para el conjunto de prueba y la de validación cruzada para el de entrenamiento.
+`src/mapa_predicciones.py` genera un mapa de Andalucía con todas las viviendas de la muestra. Los puntos se colorean, a elección, por la precisión de la predicción (error absoluto por debajo del 10 %, del 10 al 20 %, del 20 al 35 % o por encima), por si el precio real cae dentro del intervalo del 80 % o por la dirección del error (sobrestimada o infravalorada); la leyenda muestra cuántas viviendas hay en cada categoría. Al pulsar una vivienda se abre una ficha con sus datos, el precio real, el predicho y el intervalo del 80 % dibujados en una regla. El panel lateral permite buscar un municipio, filtrar por provincia, tipo de vivienda y conjunto, y resume las métricas de las viviendas visibles. Comparte la identidad visual del panel de resultados. Todas las predicciones son fuera de muestra: la del modelo final para el conjunto de prueba y la de validación cruzada para el de entrenamiento.
 
 ```bash
 python src/mapa_predicciones.py            # -> data/procesado/resultados/modelo_final/mapa_predicciones.html

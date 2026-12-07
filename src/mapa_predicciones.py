@@ -8,9 +8,12 @@ muestra:
 - conjunto de entrenamiento: predicción de la validación cruzada (cada vivienda la
   predice un modelo que no la ha visto).
 
-Cada punto se colorea según el error (naranja: el modelo la sobrestima; azul: la
-infravalora; gris: error inferior al 10 %). Al pulsarlo se muestran sus datos, el
-precio real, el predicho y el intervalo de predicción del 80 %.
+Cada punto se colorea, a elección, por la precisión de la predicción (tramos de error
+absoluto: <10 %, 10-20 %, 20-35 % y >35 %), por si el precio real cae dentro del
+intervalo del 80 % o por la dirección del error (sobrestima o infravalora). Al pulsarlo
+se muestran sus datos, el precio real, el predicho y el intervalo de predicción del 80 %.
+El panel lateral permite buscar un municipio, filtrar y ver las métricas de las
+viviendas visibles. Usa la misma identidad visual que el panel de resultados.
 
 El mapa contiene datos de los anuncios extraídos, que no se publican (ver README),
 así que se genera en local, en una carpeta que git ignora. Se abre con cualquier
@@ -53,7 +56,10 @@ FICHERO = os.path.join(SALIDA, "mapa_predicciones.html")
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FICHERO_PUBLICO = os.path.join(RAIZ, "docs", "mapa.html")
 CELDA_GRADOS = 0.01  # cuadrícula de anonimización: ~1,1 km en latitud y ~0,9 km en longitud
-UMBRAL_ACIERTO = 0.10  # |error| por debajo del cual el punto se pinta en gris
+UMBRAL_ACIERTO = 0.10  # modo «dirección»: |error| por debajo del cual el punto se pinta en gris
+TRAMOS = [0.10, 0.20, 0.35]  # modo «precisión»: límites de los tramos de error absoluto
+FUENTES = os.path.join(RAIZ, "docs", "fuentes")
+REPO = "https://github.com/MarioArocaPaez/tfm-vivienda-andalucia"
 
 
 def cargar():
@@ -111,206 +117,425 @@ PLANTILLA = r"""<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Predicciones del modelo final · Vivienda en Andalucía</title>
+<title>Mapa de predicciones · Precio de la vivienda en Andalucía</title>
+<meta name="theme-color" content="#FFFFFF">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' fill='%2373EDFF'/><path d='M7 17l9-8 9 8v8H7z' fill='%23000078'/></svg>">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
-  :root { --azul:#2A78D6; --naranja:#EB6834; --gris:#9A9893; --texto:#1F1E1C; --suave:#6B6964; --borde:#E4E2DD; }
-  * { box-sizing: border-box; }
-  html, body { margin:0; height:100%; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color:var(--texto); }
-  #mapa { position:fixed; inset:0; }
-  .panel { position:absolute; z-index:1000; top:12px; left:12px; width:300px; max-height:calc(100% - 24px); overflow:auto;
-           background:#fff; border:1px solid var(--borde); border-radius:10px; padding:14px 16px; box-shadow:0 2px 10px rgba(0,0,0,.08); }
-  h1 { font-size:15px; margin:0 0 4px; }
-  .sub { font-size:12px; color:var(--suave); margin:0 0 12px; line-height:1.4; }
-  label { display:block; font-size:12px; color:var(--suave); margin:10px 0 4px; }
-  select { width:100%; padding:6px 8px; border:1px solid var(--borde); border-radius:6px; font-size:13px; background:#fff; }
-  .botones { display:flex; gap:4px; }
-  .botones button { flex:1; padding:6px 4px; font-size:12px; border:1px solid var(--borde); background:#fff; border-radius:6px; cursor:pointer; color:var(--texto); }
-  .botones button.activo { background:var(--texto); color:#fff; border-color:var(--texto); }
-  .leyenda { margin-top:14px; font-size:12px; }
-  .leyenda div { display:flex; align-items:center; gap:8px; margin:4px 0; }
-  .punto { width:10px; height:10px; border-radius:50%; display:inline-block; flex:none; }
-  .resumen { margin-top:14px; padding-top:12px; border-top:1px solid var(--borde); font-size:12px; display:grid; grid-template-columns:1fr auto; gap:4px 8px; }
-  .resumen b { font-variant-numeric: tabular-nums; text-align:right; }
-  .ficha { font-size:13px; min-width:230px; }
-  .ficha h2 { font-size:14px; margin:0 0 2px; }
-  .ficha .tit { font-size:12px; color:var(--suave); margin:0 0 8px; }
-  .ficha table { width:100%; border-collapse:collapse; font-variant-numeric: tabular-nums; }
-  .ficha td { padding:2px 0; }
-  .ficha td:last-child { text-align:right; font-weight:600; }
-  .ficha .sep td { border-top:1px solid var(--borde); padding-top:6px; }
-  .etq { display:inline-block; font-size:11px; padding:1px 6px; border-radius:10px; background:#F1F0EC; color:var(--suave); margin-right:4px; }
-  .ficha a { font-size:12px; color:var(--azul); }
-  .barra { position:relative; height:8px; background:#F1F0EC; border-radius:4px; margin:10px 0 4px; }
-  .barra .int { position:absolute; top:0; bottom:0; background:#D6E6F8; border-radius:4px; }
-  .barra .marca { position:absolute; top:-3px; width:3px; height:14px; border-radius:2px; }
-  .barra-leyenda { font-size:11px; color:var(--suave); display:flex; justify-content:space-between; gap:8px; }
-  .cabecera { display:flex; align-items:flex-start; justify-content:space-between; gap:8px; }
-  #plegar, #mini { display:none; }
+@font-face{font-family:"Barlow";font-weight:400;font-display:swap;src:url(__FUENTES__/barlow-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:"Barlow";font-weight:600;font-display:swap;src:url(__FUENTES__/barlow-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:"Barlow";font-weight:700;font-display:swap;src:url(__FUENTES__/barlow-latin-700-normal.woff2) format("woff2")}
+:root{--uoc:#000078;--cian:#73EDFF;--cian-suave:#DDFAFF;--fondo:#F6F5F2;--borde:#E4E1DA;--linea:#EEECE7;
+  --cuerpo:#2B2B5E;--suave:#5C5C85;--tenue:#8A8AA6;--barra:56px}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;font:15px/1.45 "Barlow",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;
+  color:var(--cuerpo);font-variant-numeric:tabular-nums;-webkit-text-size-adjust:100%}
+button,input,select{font:inherit;color:inherit}
+a{color:var(--uoc)}
 
-  /* Móvil: el panel pasa a ser una hoja inferior que se despliega con un botón */
-  @media (max-width: 700px) {
-    .panel { top:auto; left:0; right:0; bottom:0; width:auto; max-height:72%; border-radius:14px 14px 0 0;
-             border-width:1px 0 0; padding:10px 16px calc(12px + env(safe-area-inset-bottom));
-             box-shadow:0 -2px 12px rgba(0,0,0,.12); }
-    .panel:not(.abierto) .contenido { display:none; }
-    .panel::before { content:""; display:block; width:36px; height:4px; border-radius:2px; background:var(--borde); margin:0 auto 8px; }
-    h1 { font-size:15px; }
-    #mini { display:block; font-size:12px; color:var(--suave); margin-top:2px; font-variant-numeric: tabular-nums; }
-    #plegar { display:block; flex:none; padding:7px 12px; font-size:13px; border:1px solid var(--borde); border-radius:16px;
-              background:#fff; color:var(--texto); }
-    .sub { margin-top:8px; }
-    select { font-size:16px; padding:8px; }           /* 16 px evita el zoom automático de iOS al tocar */
-    .botones button { font-size:14px; padding:9px 4px; }
-    .ficha { min-width:0; font-size:14px; }
-    .leaflet-popup-content { max-width:calc(100vw - 80px); }
-    .leaflet-control-zoom { display:none; }           /* en móvil se usa el gesto de pellizcar */
-  }
+/* Barra superior */
+.barra-sup{position:fixed;top:0;left:0;right:0;height:var(--barra);z-index:1100;background:#fff;border-bottom:1px solid var(--borde);
+  display:flex;align-items:center;gap:14px;padding:0 20px}
+.marca{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--uoc);font-weight:700;font-size:16px;white-space:nowrap}
+.marca i{width:22px;height:22px;background:var(--cian);clip-path:polygon(0 0,100% 0,100% 100%,35% 100%);flex:none}
+.marca small{font-weight:600;color:var(--suave);font-size:15px}
+.barra-sup nav{margin-left:auto;display:flex;gap:8px}
+.barra-sup nav a{text-decoration:none;font-weight:700;font-size:14px;padding:8px 14px;border-radius:2px;white-space:nowrap}
+.barra-sup nav a.prim{background:var(--uoc);color:#fff}
+.barra-sup nav a.sec{border:2px solid var(--uoc);color:var(--uoc);padding:6px 12px}
+
+#mapa{position:fixed;top:var(--barra);left:0;right:0;bottom:0;background:#E9E9E6}
+
+/* Panel lateral */
+.panel{position:absolute;z-index:1000;top:calc(var(--barra) + 16px);left:16px;width:350px;max-height:calc(100% - var(--barra) - 32px);
+  overflow:auto;background:#fff;border:1px solid var(--borde);border-radius:4px;box-shadow:0 4px 24px rgba(0,0,60,.10);overscroll-behavior:contain}
+.panel .cabeza{padding:18px 20px 14px;border-bottom:1px solid var(--linea)}
+.panel h1{font-size:21px;line-height:1.15;margin:0 0 6px;color:var(--uoc);letter-spacing:-.01em}
+.panel .sub{font-size:14px;color:var(--suave);margin:0}
+.bloque{padding:14px 20px 16px;border-bottom:1px solid var(--linea)}
+.bloque:last-child{border-bottom:0}
+.titulo-bloque{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--suave);margin:0 0 10px;display:flex;justify-content:space-between;align-items:baseline}
+.titulo-bloque button{border:0;background:none;color:var(--uoc);font-size:12px;font-weight:700;cursor:pointer;padding:0;text-transform:none;letter-spacing:0}
+
+/* Buscador */
+.buscador{position:relative}
+.buscador input{width:100%;padding:10px 12px 10px 36px;border:1px solid var(--borde);border-radius:2px;background:var(--fondo);font-size:15px;outline:none}
+.buscador input:focus{border-color:var(--uoc);background:#fff;box-shadow:0 0 0 3px var(--cian-suave)}
+.buscador svg{position:absolute;left:11px;top:50%;transform:translateY(-50%);width:16px;height:16px;color:var(--tenue);pointer-events:none}
+.sugerencias{position:absolute;left:0;right:0;top:calc(100% + 4px);background:#fff;border:1px solid var(--borde);box-shadow:0 8px 24px rgba(0,0,60,.12);
+  list-style:none;margin:0;padding:4px 0;z-index:5;max-height:260px;overflow:auto}
+.sugerencias:empty{display:none}
+.sugerencias li{padding:8px 12px;cursor:pointer;display:flex;justify-content:space-between;gap:10px;font-size:14.5px}
+.sugerencias li small{color:var(--tenue)}
+.sugerencias li.activa,.sugerencias li:hover{background:var(--cian-suave);color:var(--uoc)}
+
+/* Segmentados */
+.seg{display:flex;border:2px solid var(--uoc);border-radius:2px;overflow:hidden}
+.seg button{flex:1;border:0;background:#fff;color:var(--uoc);font-weight:700;font-size:14px;padding:8px 4px;cursor:pointer;border-right:1px solid var(--uoc)}
+.seg button:last-child{border-right:0}
+.seg button.activo{background:var(--uoc);color:#fff}
+.seg.fino{border-width:1px;border-color:var(--borde)}
+.seg.fino button{font-weight:600;color:var(--suave);border-right-color:var(--borde);padding:7px 4px}
+.seg.fino button.activo{background:var(--cian-suave);color:var(--uoc)}
+
+/* Leyenda */
+.reparto{display:flex;height:10px;gap:2px;margin:14px 0 10px}
+.reparto div{transition:flex .25s}
+.leyenda{display:flex;flex-direction:column;gap:2px}
+.cat{display:grid;grid-template-columns:14px 1fr auto 48px;align-items:center;gap:10px;padding:6px 6px;margin:0 -6px;border-radius:2px;
+  cursor:pointer;border:0;background:none;text-align:left;font-size:14.5px}
+.cat:hover{background:var(--fondo)}
+.cat .p{width:12px;height:12px;border-radius:50%;box-shadow:0 0 0 1px rgba(0,0,60,.25) inset}
+.cat .n{color:var(--tenue);font-size:13px}
+.cat b{text-align:right;color:var(--uoc)}
+.cat.apagado{opacity:.38}
+.cat.apagado .p{background:transparent!important;box-shadow:0 0 0 1.5px var(--tenue) inset}
+.ayuda{font-size:13px;color:var(--tenue);margin:8px 0 0;line-height:1.4}
+
+/* Resumen */
+.kpis{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.kpi{background:var(--fondo);border-left:3px solid var(--cian);padding:9px 11px}
+.kpi b{display:block;font-size:22px;color:var(--uoc);line-height:1.15;letter-spacing:-.01em}
+.kpi span{font-size:13px;color:var(--suave);line-height:1.25;display:block}
+.kpis-nota{font-size:13px;color:var(--suave);margin-top:8px}
+
+/* Filtros */
+.campo{margin-bottom:12px}
+.campo:last-child{margin-bottom:0}
+.campo label{display:block;font-size:13.5px;font-weight:600;color:var(--cuerpo);margin-bottom:5px}
+select{width:100%;padding:9px 10px;border:1px solid var(--borde);border-radius:2px;background:#fff;font-size:15px;appearance:none;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23000078' stroke-width='2'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:right 12px center;background-size:12px}
+select:focus{outline:none;border-color:var(--uoc);box-shadow:0 0 0 3px var(--cian-suave)}
+.nota{font-size:13px;color:var(--tenue);line-height:1.45}
+
+/* Cabecera compacta del móvil */
+.asa,.compacto{display:none}
+
+/* Ficha (popup) */
+.leaflet-popup-content-wrapper{border-radius:4px;box-shadow:0 8px 30px rgba(0,0,60,.22);padding:0}
+.leaflet-popup-content{margin:0;width:300px!important;font:inherit}
+.leaflet-popup-tip{box-shadow:none}
+.leaflet-container a.leaflet-popup-close-button{top:10px;right:10px;color:var(--suave);font-size:22px;width:24px;height:24px}
+.ficha{padding:16px 18px 14px}
+.f-cab{padding-right:22px;margin-bottom:12px}
+.f-mun{font-size:19px;font-weight:700;color:var(--uoc);line-height:1.15}
+.f-prov{font-size:14px;color:var(--suave)}
+.f-precios{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--linea);border:1px solid var(--linea);margin-bottom:14px}
+.f-precios div{background:#fff;padding:8px 10px}
+.f-precios span{display:block;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--suave)}
+.f-precios b{font-size:19px;color:var(--uoc);white-space:nowrap}
+.f-err{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:-4px 0 14px;font-size:14px}
+.insignia{font-weight:700;font-size:13.5px;padding:3px 9px;border-radius:2px;white-space:nowrap}
+.regla{position:relative;height:34px;margin:4px 6px 0}
+.regla .eje{position:absolute;left:0;right:0;top:16px;height:2px;background:var(--linea)}
+.regla .int{position:absolute;top:10px;height:14px;background:var(--cian-suave);border:1px solid #9BE6F2}
+.regla .real{position:absolute;top:4px;width:3px;height:26px;background:var(--uoc);transform:translateX(-50%)}
+.regla .pred{position:absolute;top:17px;width:13px;height:13px;border-radius:50%;transform:translate(-50%,-50%);box-shadow:0 0 0 2px #fff}
+.regla-et{position:relative;height:18px;font-size:12.5px;color:var(--suave);margin:2px 6px 0}
+.regla-et span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+.regla-ley{display:flex;gap:14px;font-size:12.5px;color:var(--suave);margin:8px 0 12px;flex-wrap:wrap}
+.regla-ley span{display:inline-flex;align-items:center;gap:5px}
+.regla-ley i{display:inline-block}
+.chips{display:flex;flex-wrap:wrap;gap:5px}
+.chips span{font-size:13px;background:var(--fondo);padding:2px 8px;border-radius:2px;color:var(--cuerpo)}
+.f-tit{font-size:13px;color:var(--suave);margin:10px 0 0}
+.f-enlace{display:inline-block;margin-top:8px;font-weight:700;font-size:14px}
+
+.leaflet-control-zoom a{color:var(--uoc)!important;border-radius:2px!important}
+.leaflet-bar{border:1px solid var(--borde)!important;box-shadow:0 2px 8px rgba(0,0,60,.08)!important;border-radius:2px!important}
+.leaflet-control-attribution{font-size:10.5px}
+
+/* Móvil: el panel es una hoja inferior plegable */
+@media (max-width:700px){
+  :root{--barra:52px}
+  .barra-sup{padding:0 14px;gap:10px}
+  .marca small{display:none}
+  .barra-sup nav a.sec{display:none}
+  .barra-sup nav a.prim{padding:7px 12px;font-size:13.5px}
+  .panel{top:auto;left:0;right:0;bottom:0;width:auto;max-height:78%;border-radius:12px 12px 0 0;border-width:1px 0 0;
+    box-shadow:0 -6px 24px rgba(0,0,60,.14);padding-bottom:env(safe-area-inset-bottom)}
+  .asa{display:block;width:40px;height:4px;border-radius:2px;background:var(--borde);margin:8px auto 0}
+  .compacto{display:grid;grid-template-columns:1fr auto;align-items:center;gap:6px 12px;padding:8px 16px 12px}
+  .compacto .linea1{font-size:15px;color:var(--uoc);font-weight:700}
+  .compacto .linea1 span{font-weight:400;color:var(--suave)}
+  .compacto .reparto{grid-column:1/-1;margin:2px 0 0;height:8px}
+  #abrir{border:2px solid var(--uoc);background:#fff;color:var(--uoc);font-weight:700;font-size:14px;padding:6px 12px;border-radius:2px}
+  .panel.abierto #abrir{background:var(--uoc);color:#fff}
+  .panel:not(.abierto) .contenido{display:none}
+  .panel .cabeza{display:none}
+  .bloque{padding:12px 16px 14px}
+  .buscador input,select{font-size:16px}
+  .leaflet-control-zoom{display:none}
+  .leaflet-popup-content{width:min(300px,calc(100vw - 60px))!important}
+}
 </style>
 </head>
 <body>
-<div id="mapa"></div>
-<div class="panel" id="panel">
-  <div class="cabecera">
-    <div><h1>Precio real frente a precio predicho</h1><div id="mini"></div></div>
-    <button id="plegar" aria-expanded="false">Filtros</button>
+<header class="barra-sup">
+  <a class="marca" href="__PANEL__"><i></i>Mapa de predicciones<small>· TFM UOC</small></a>
+  <nav>__ENLACES__</nav>
+</header>
+<div id="mapa" role="application" aria-label="Mapa de las viviendas"></div>
+
+<aside class="panel" id="panel">
+  <div class="asa"></div>
+  <div class="compacto">
+    <div class="linea1" id="mini"></div>
+    <button id="abrir" aria-expanded="false">Opciones</button>
+    <div class="reparto" id="reparto-mini"></div>
+  </div>
+  <div class="cabeza">
+    <h1>Precio real frente a precio predicho</h1>
+    <p class="sub">Cada punto es una vivienda de la muestra. Todas las predicciones son fuera de muestra: el modelo no había visto esa vivienda al predecirla.</p>
   </div>
   <div class="contenido">
-  <p class="sub">Modelo final (LightGBM ampliado con corrección por texto). Todas las predicciones son fuera de muestra. Pulsa una vivienda para ver sus datos.__NOTA__</p>
-  <label for="f-prov">Provincia</label>
-  <select id="f-prov"></select>
-  <label for="f-tipo">Tipo de vivienda</label>
-  <select id="f-tipo"></select>
-  <label>Conjunto</label>
-  <div class="botones" id="f-conj">
-    <button data-v="todos" class="activo">Todos</button>
-    <button data-v="1">Prueba</button>
-    <button data-v="0">Entrenamiento</button>
+    <div class="bloque">
+      <div class="buscador">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+        <input id="buscar" type="search" placeholder="Buscar un municipio" autocomplete="off" aria-label="Buscar un municipio">
+        <ul class="sugerencias" id="sugerencias" role="listbox"></ul>
+      </div>
+    </div>
+    <div class="bloque">
+      <div class="titulo-bloque">Colorear por</div>
+      <div class="seg" id="modo">
+        <button data-m="precision" class="activo">Precisión</button>
+        <button data-m="intervalo">Intervalo</button>
+        <button data-m="direccion">Dirección</button>
+      </div>
+      <div class="reparto" id="reparto"></div>
+      <div class="leyenda" id="leyenda"></div>
+      <p class="ayuda" id="ayuda"></p>
+    </div>
+    <div class="bloque">
+      <div class="titulo-bloque">Viviendas visibles</div>
+      <div class="kpis" id="kpis"></div>
+      <div class="kpis-nota" id="kpis-nota"></div>
+    </div>
+    <div class="bloque">
+      <div class="titulo-bloque">Filtros <button id="limpiar" hidden>Quitar filtros</button></div>
+      <div class="campo"><label for="f-prov">Provincia</label><select id="f-prov"></select></div>
+      <div class="campo"><label for="f-tipo">Tipo de vivienda</label><select id="f-tipo"></select></div>
+      <div class="campo"><label>Conjunto</label>
+        <div class="seg fino" id="f-conj"><button data-v="todos" class="activo">Todos</button><button data-v="1">Prueba</button><button data-v="0">Entrenamiento</button></div>
+      </div>
+    </div>
+    <div class="bloque nota">Modelo final: LightGBM con variables de texto, geografía y renta, más una corrección por el texto del anuncio. En el conjunto de prueba, la predicción de un modelo entrenado sin esas viviendas; en el de entrenamiento, la de validación cruzada.__NOTA__</div>
   </div>
-  <div class="leyenda">
-    <div><span class="punto" style="background:var(--naranja)"></span>Sobrestimada (predicho &gt; real en más de un 10 %)</div>
-    <div><span class="punto" style="background:var(--gris)"></span>Error menor del 10 %</div>
-    <div><span class="punto" style="background:var(--azul)"></span>Infravalorada (predicho &lt; real en más de un 10 %)</div>
-  </div>
-  <div class="resumen" id="resumen"></div>
-  </div>
-</div>
+</aside>
+
 <script>
 const D = __DATOS__;
+const T = __TRAMOS__;   // [10 %, 20 %, 35 %]
 const UMBRAL = __UMBRAL__;
-const fmt = n => n == null ? "—" : n.toLocaleString("es-ES", {maximumFractionDigits: 0});
-const eur = n => n == null ? "—" : fmt(n) + " €";
-const pct = x => (x > 0 ? "+" : x < 0 ? "−" : "") + Math.abs(x * 100).toLocaleString("es-ES", {maximumFractionDigits: 1}) + " %";
-const color = e => e > UMBRAL ? "#EB6834" : e < -UMBRAL ? "#2A78D6" : "#9A9893";
 
-const movil = () => window.matchMedia("(max-width: 700px)").matches;
-const tactil = window.matchMedia("(pointer: coarse)").matches;
-// Lienzo con más tolerancia al tocar, para que los puntos se puedan pulsar con el dedo
-const mapa = L.map("mapa", {renderer: L.canvas({tolerance: tactil ? 10 : 2}), zoomControl: false}).setView([37.35, -4.6], 8);
-const panel = document.getElementById("panel"), plegar = document.getElementById("plegar");
-function desplegar(abrir) {
-  panel.classList.toggle("abierto", abrir);
-  plegar.textContent = abrir ? "Cerrar" : "Filtros";
-  plegar.setAttribute("aria-expanded", abrir);
+/* ---------- Formato ---------- */
+function num(v, d = 0) {
+  if (v == null || isNaN(v)) return "—";
+  const p = Math.abs(v).toFixed(d).split(".");
+  p[0] = p[0].replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  return (v < 0 ? "−" : "") + p.join(",");
 }
-plegar.onclick = () => desplegar(!panel.classList.contains("abierto"));
-// Margen para encuadrar el mapa sin que lo tape el panel (a la izquierda en escritorio, abajo en móvil)
-const margen = () => movil()
-  ? {paddingTopLeft: [20, 20], paddingBottomRight: [20, panel.offsetHeight + 20]}
-  : {paddingTopLeft: [330, 30], paddingBottomRight: [30, 30]};
+const eur = v => num(v) + " €";
+const pc = (v, d = 1) => num(v * 100, d) + " %";
+const sg = v => (v > 0 ? "+" : "") + pc(v);
+const $ = id => document.getElementById(id);
+const sinTilde = s => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+const mediana = a => { if (!a.length) return NaN; const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+const err = v => v[9] / v[8] - 1;
+const dentro = v => v[8] >= v[10] && v[8] <= v[11];
+
+/* ---------- Modos de color ---------- */
+// Precisión: tramos de error absoluto; los colores van del azul (preciso) al rojo anaranjado (error grande)
+const MODOS = {
+  precision: {
+    cats: [
+      {et: `Error menor del ${num(T[0] * 100)} %`, c: "#1A1A8C", txt: "#fff"},
+      {et: `Entre el ${num(T[0] * 100)} y el ${num(T[1] * 100)} %`, c: "#5C6BE0", txt: "#fff"},
+      {et: `Entre el ${num(T[1] * 100)} y el ${num(T[2] * 100)} %`, c: "#E9A23B", txt: "#000078"},
+      {et: `Más del ${num(T[2] * 100)} %`, c: "#CC3D1A", txt: "#fff"}],
+    cat: v => { const a = Math.abs(err(v)); return a < T[0] ? 0 : a < T[1] ? 1 : a < T[2] ? 2 : 3; },
+    ayuda: "Diferencia entre el precio predicho y el real, en valor absoluto. Toca una categoría para ocultarla."
+  },
+  intervalo: {
+    cats: [
+      {et: "Precio real dentro del intervalo", c: "#3D3DC2", txt: "#fff"},
+      {et: "Fuera del intervalo", c: "#CC3D1A", txt: "#fff"}],
+    cat: v => dentro(v) ? 0 : 1,
+    ayuda: "Intervalo de predicción del 80 %: por construcción, se espera que el precio real caiga dentro en 8 de cada 10 viviendas."
+  },
+  direccion: {
+    cats: [
+      {et: `Infravalorada (más de un ${num(UMBRAL * 100)} % por debajo)`, c: "#3D3DC2", txt: "#fff"},
+      {et: `Error menor del ${num(UMBRAL * 100)} %`, c: "#B4B7C6", txt: "#000078"},
+      {et: `Sobrestimada (más de un ${num(UMBRAL * 100)} % por encima)`, c: "#E0662A", txt: "#fff"}],
+    cat: v => { const e = err(v); return e < -UMBRAL ? 0 : e > UMBRAL ? 2 : 1; },
+    ayuda: "Si el modelo predice por encima o por debajo del precio real del anuncio."
+  }
+};
+let modo = "precision";
+let ocultas = new Set();
+
+/* ---------- Mapa ---------- */
+const movil = () => matchMedia("(max-width: 700px)").matches;
+const tactil = matchMedia("(pointer: coarse)").matches;
+const mapa = L.map("mapa", {renderer: L.canvas({tolerance: tactil ? 10 : 3}), zoomControl: false, preferCanvas: true, zoomSnap: 0.25}).setView([37.35, -4.6], 8);
 L.control.zoom({position: "topright"}).addTo(mapa);
-// Mapa base gris de Esri (sin clave de API; funciona también abriendo el HTML como archivo local)
 const ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/";
 L.tileLayer(ESRI + "World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}", {
-  attribution: "Mapa base &copy; Esri, HERE, Garmin, &copy; colaboradores de OpenStreetMap", maxZoom: 16
-}).addTo(mapa);
-// Nombres de lugares por encima de los puntos, para orientarse
+  attribution: "Mapa base &copy; Esri, HERE, Garmin, &copy; colaboradores de OpenStreetMap", maxZoom: 16}).addTo(mapa);
 mapa.createPane("etiquetas"); mapa.getPane("etiquetas").style.zIndex = 650; mapa.getPane("etiquetas").style.pointerEvents = "none";
 L.tileLayer(ESRI + "World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}", {pane: "etiquetas", maxZoom: 16}).addTo(mapa);
 
+const panel = $("panel"), abrir = $("abrir");
+function desplegar(a) { panel.classList.toggle("abierto", a); abrir.textContent = a ? "Cerrar" : "Opciones"; abrir.setAttribute("aria-expanded", a); }
+abrir.onclick = () => desplegar(!panel.classList.contains("abierto"));
+const margen = () => movil()
+  ? {paddingTopLeft: [20, 20], paddingBottomRight: [20, panel.offsetHeight + 20]}
+  : {paddingTopLeft: [panel.offsetWidth + 40, 30], paddingBottomRight: [40, 30]};
+
+/* ---------- Ficha de la vivienda ---------- */
 function ficha(v) {
-  const [lat, lon, prov, mun, tipo, sup, hab, ban, real, pred, lo, hi, prueba, estado, titulo, enlace] = v;
-  const e = pred / real - 1, dentro = real >= lo && real <= hi;
-  const min = Math.min(lo, real, pred), max = Math.max(hi, real, pred), pos = x => ((x - min) / (max - min) * 100).toFixed(1) + "%";
+  const [, , prov, mun, tipo, sup, hab, ban, real, pred, lo, hi, prueba, estado, titulo, enlace] = v;
+  const e = err(v), cp = MODOS.precision.cats[MODOS.precision.cat(v)];
+  const a0 = Math.min(lo, real, pred), b0 = Math.max(hi, real, pred), h = (b0 - a0) * 0.12 || 1;
+  const min = a0 - h, max = b0 + h, r = max - min;
+  const x = p => ((p - min) / r * 100).toFixed(1) + "%";
+  const chips = [sup ? `${num(sup)} m²` : null, hab != null ? `${hab} hab.` : null, ban != null ? `${ban} ${ban === 1 ? "baño" : "baños"}` : null,
+    estado && estado !== "Desconocido" ? estado : null, prueba ? "Conjunto de prueba" : "Validación cruzada"].filter(Boolean);
   return `<div class="ficha">
-    <h2>${mun} <span style="font-weight:400;color:#6B6964">(${prov})</span></h2>
-    <p class="tit">${titulo || ""}</p>
-    <span class="etq">${tipo}</span><span class="etq">${prueba ? "prueba" : "entrenamiento"}</span>${estado && estado !== "Desconocido" ? `<span class="etq">${estado}</span>` : ""}
-    <table style="margin-top:8px">
-      <tr><td>Superficie</td><td>${fmt(sup)} m²</td></tr>
-      <tr><td>Habitaciones / baños</td><td>${hab ?? "—"} / ${ban ?? "—"}</td></tr>
-      <tr class="sep"><td>Precio real</td><td>${eur(real)}</td></tr>
-      <tr><td>Precio predicho</td><td>${eur(pred)}</td></tr>
-      <tr><td>Error</td><td style="color:${color(e)}">${pct(e)}</td></tr>
-      <tr><td>Intervalo 80 %</td><td>${fmt(lo)} – ${fmt(hi)} €</td></tr>
-    </table>
-    <div class="barra"><div class="int" style="left:${pos(lo)};width:calc(${pos(hi)} - ${pos(lo)})"></div>
-      <div class="marca" style="left:${pos(real)};background:#1F1E1C" title="Precio real"></div>
-      <div class="marca" style="left:${pos(pred)};background:${color(e)}" title="Precio predicho"></div></div>
-    <div class="barra-leyenda"><span>▮ real (negro) · predicho (color)</span><span>${dentro ? "dentro del intervalo" : "fuera del intervalo"}</span></div>
-    ${enlace ? `<p style="margin:8px 0 0"><a href="${enlace}" target="_blank" rel="noopener">Ver anuncio original ↗</a></p>` : ""}
+    <div class="f-cab"><div class="f-mun">${mun}</div><div class="f-prov">${prov} · ${tipo[0].toUpperCase() + tipo.slice(1)}</div></div>
+    <div class="f-precios"><div><span>Precio real</span><b>${eur(real)}</b></div><div><span>Predicho</span><b>${eur(pred)}</b></div></div>
+    <div class="f-err"><span>Diferencia de la predicción</span><span class="insignia" style="background:${cp.c};color:${cp.txt}">${sg(e)}</span></div>
+    <div class="regla"><div class="eje"></div>
+      <div class="int" style="left:${x(lo)};width:calc(${x(hi)} - ${x(lo)})"></div>
+      <div class="real" style="left:${x(real)}"></div>
+      <div class="pred" style="left:${x(pred)};background:${cp.c}"></div></div>
+    <div class="regla-et"><span style="left:${x(lo)}">${eur(lo)}</span><span style="left:${x(hi)}">${eur(hi)}</span></div>
+    <div class="regla-ley"><span><i style="width:14px;height:9px;background:var(--cian-suave);border:1px solid #9BE6F2"></i>Intervalo 80 % ${dentro(v) ? "(el real cae dentro)" : "(el real cae fuera)"}</span>
+      <span><i style="width:3px;height:12px;background:var(--uoc)"></i>Real</span>
+      <span><i style="width:9px;height:9px;border-radius:50%;background:${cp.c}"></i>Predicho</span></div>
+    <div class="chips">${chips.map(c => `<span>${c}</span>`).join("")}</div>
+    ${titulo ? `<p class="f-tit">${titulo.replace(/</g, "&lt;")}</p>` : ""}
+    ${enlace ? `<a class="f-enlace" href="${enlace}" target="_blank" rel="noopener">Ver anuncio original ↗</a>` : ""}
   </div>`;
 }
 
+/* ---------- Puntos ---------- */
 const capa = L.layerGroup().addTo(mapa);
 const puntos = D.map(v => {
-  const m = L.circleMarker([v[0], v[1]], {radius: 4.5, weight: 0.6, color: "#fff", fillColor: color(v[9] / v[8] - 1), fillOpacity: 0.85});
-  m.bindPopup(() => ficha(v), {maxWidth: Math.min(320, window.innerWidth - 80), autoPanPaddingTopLeft: [12, 12],
-                               autoPanPaddingBottomRight: [12, 12]});
+  const m = L.circleMarker([v[0], v[1]], {radius: 5, weight: 0.8, color: "rgba(0,0,60,.35)", fillOpacity: 0.9});
+  m.bindPopup(() => ficha(v), {maxWidth: 320, minWidth: 0, autoPanPaddingTopLeft: [16, 70], autoPanPaddingBottomRight: [16, 16]});
   m.datos = v;
   return m;
 });
+function pintar() { const M = MODOS[modo]; puntos.forEach(p => { p.cat = M.cat(p.datos); p.setStyle({fillColor: M.cats[p.cat].c}); }); }
 
+/* ---------- Filtros ---------- */
 const filtro = {prov: "todas", tipo: "todos", conj: "todos"};
-function opciones(id, valores, todo) {
-  const s = document.getElementById(id);
-  s.innerHTML = `<option value="${todo}">Todas</option>` + valores.map(x => `<option>${x}</option>`).join("");
-  if (todo === "todos") s.options[0].textContent = "Todos";
+function opciones(id, valores, todo, etiqueta) {
+  $(id).innerHTML = `<option value="${todo}">${etiqueta}</option>` + valores.map(([v, n]) => `<option value="${v}">${v[0].toUpperCase() + v.slice(1)} (${num(n)})</option>`).join("");
 }
-opciones("f-prov", [...new Set(D.map(v => v[2]))].sort(), "todas");
-opciones("f-tipo", [...new Set(D.map(v => v[4]))].sort(), "todos");
+const cuenta = i => Object.entries(D.reduce((a, v) => (a[v[i]] = (a[v[i]] || 0) + 1, a), {}));
+opciones("f-prov", cuenta(2).sort((a, b) => a[0].localeCompare(b[0], "es")), "todas", "Todas las provincias");
+opciones("f-tipo", cuenta(4).sort((a, b) => b[1] - a[1]), "todos", "Todos los tipos");
+const pasaFiltro = v => (filtro.prov === "todas" || v[2] === filtro.prov) && (filtro.tipo === "todos" || v[4] === filtro.tipo)
+  && (filtro.conj === "todos" || String(v[12]) === filtro.conj);
 
-function mediana(a) { if (!a.length) return NaN; const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; }
-function actualizar() {
-  capa.clearLayers();
-  const vis = puntos.filter(p => {
-    const v = p.datos;
-    return (filtro.prov === "todas" || v[2] === filtro.prov) && (filtro.tipo === "todos" || v[4] === filtro.tipo)
-        && (filtro.conj === "todos" || String(v[12]) === filtro.conj);
-  });
-  vis.forEach(p => capa.addLayer(p));
-  const d = vis.map(p => p.datos), err = d.map(v => v[9] / v[8] - 1);
-  const mae = d.reduce((s, v) => s + Math.abs(v[9] - v[8]), 0) / (d.length || 1);
-  const cob = d.filter(v => v[8] >= v[10] && v[8] <= v[11]).length / (d.length || 1);
-  document.getElementById("resumen").innerHTML = d.length ? `
-    <span>Viviendas</span><b>${fmt(d.length)}</b>
-    <span>Error absoluto medio</span><b>${eur(mae)}</b>
-    <span>Error porcentual mediano</span><b>${(mediana(err.map(Math.abs)) * 100).toLocaleString("es-ES", {maximumFractionDigits: 1})} %</b>
-    <span>Dentro del intervalo 80 %</span><b>${(cob * 100).toLocaleString("es-ES", {maximumFractionDigits: 1})} %</b>
-    <span>Sobrestimadas / infravaloradas</span><b>${fmt(err.filter(e => e > UMBRAL).length)} / ${fmt(err.filter(e => e < -UMBRAL).length)}</b>`
-    : "<span>Sin viviendas con estos filtros</span><b></b>";
-  document.getElementById("mini").textContent = d.length
-    ? `${fmt(d.length)} viviendas · error mediano ${(mediana(err.map(Math.abs)) * 100).toLocaleString("es-ES", {maximumFractionDigits: 1})} %`
-    : "Sin viviendas con estos filtros";
+function repartoHTML(n, total) {
+  const M = MODOS[modo];
+  return n.map((k, i) => `<div style="flex:${k};background:${M.cats[i].c};opacity:${ocultas.has(i) ? .25 : 1}" title="${M.cats[i].et}: ${pc(k / (total || 1))}"></div>`).join("");
 }
-document.getElementById("f-prov").onchange = e => {
-  filtro.prov = e.target.value; actualizar();
-  const sel = capa.getLayers();
-  if (movil()) desplegar(false);
-  if (sel.length) mapa.fitBounds(L.latLngBounds(sel.map(m => m.getLatLng())), margen());
+
+function actualizar() {
+  const M = MODOS[modo];
+  const filt = puntos.filter(p => pasaFiltro(p.datos));
+  capa.clearLayers();
+  filt.forEach(p => { if (!ocultas.has(p.cat)) capa.addLayer(p); });
+  // Leyenda: reparto de las viviendas filtradas (las categorías ocultas también cuentan)
+  const n = M.cats.map(() => 0); filt.forEach(p => n[p.cat]++);
+  const tot = filt.length;
+  $("reparto").innerHTML = repartoHTML(n, tot);
+  $("reparto-mini").innerHTML = repartoHTML(n, tot);
+  $("leyenda").innerHTML = M.cats.map((c, i) => `<button class="cat ${ocultas.has(i) ? "apagado" : ""}" data-i="${i}" aria-pressed="${!ocultas.has(i)}">
+    <span class="p" style="background:${c.c}"></span><span>${c.et}</span><span class="n">${num(n[i])}</span><b>${pc(n[i] / (tot || 1), 0)}</b></button>`).join("");
+  $("ayuda").textContent = M.ayuda;
+  // Resumen de las viviendas filtradas (no depende de las categorías ocultas)
+  const d = filt.map(p => p.datos), ab = d.map(v => Math.abs(err(v)));
+  const mdape = mediana(ab), en20 = ab.filter(a => a <= .2).length / (d.length || 1), cob = d.filter(dentro).length / (d.length || 1);
+  const mae = d.reduce((s, v) => s + Math.abs(v[9] - v[8]), 0) / (d.length || 1);
+  $("kpis").innerHTML = d.length ? [
+    [num(d.length), "viviendas"], [pc(mdape), "error mediano"],
+    [pc(en20, 0), "a menos de un 20 % del precio real"], [pc(cob, 0), "con el precio real dentro del intervalo"]]
+    .map(([b, s]) => `<div class="kpi"><b>${b}</b><span>${s}</span></div>`).join("") : `<div class="kpi" style="grid-column:1/-1"><span>Sin viviendas con estos filtros</span></div>`;
+  $("kpis-nota").innerHTML = d.length ? `Error absoluto medio: <b>${eur(mae)}</b> · precio mediano: <b>${eur(mediana(d.map(v => v[8])))}</b>.`
+    + (filtro.conj === "todos" ? " Incluye el conjunto de prueba y la validación cruzada; las métricas del TFM son las del conjunto de prueba." : "") : "";
+  $("mini").innerHTML = d.length ? `${num(d.length)} viviendas <span>· error mediano ${pc(mdape)}</span>` : "Sin viviendas";
+  $("limpiar").hidden = filtro.prov === "todas" && filtro.tipo === "todos" && filtro.conj === "todos";
+}
+
+$("leyenda").onclick = e => {
+  const b = e.target.closest(".cat"); if (!b) return;
+  const i = +b.dataset.i;
+  ocultas.has(i) ? ocultas.delete(i) : ocultas.add(i);
+  if (ocultas.size === MODOS[modo].cats.length) ocultas.delete(i);   // nunca ocultar todas
+  actualizar();
 };
-document.getElementById("f-tipo").onchange = e => { filtro.tipo = e.target.value; actualizar(); };
-document.querySelectorAll("#f-conj button").forEach(b => b.onclick = () => {
-  document.querySelectorAll("#f-conj button").forEach(x => x.classList.remove("activo"));
-  b.classList.add("activo"); filtro.conj = b.dataset.v; actualizar();
+document.querySelectorAll("#modo button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("#modo button").forEach(x => x.classList.toggle("activo", x === b));
+  modo = b.dataset.m; ocultas = new Set(); pintar(); actualizar();
 });
-actualizar();
-// En móvil, al abrir una ficha se pliega el panel para que se vea entera
+function encuadrar() { const sel = puntos.filter(p => pasaFiltro(p.datos)); if (sel.length) mapa.fitBounds(L.latLngBounds(sel.map(m => m.getLatLng())), {...margen(), maxZoom: 12}); }
+$("f-prov").onchange = e => { filtro.prov = e.target.value; actualizar(); if (movil()) desplegar(false); encuadrar(); };
+$("f-tipo").onchange = e => { filtro.tipo = e.target.value; actualizar(); };
+document.querySelectorAll("#f-conj button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("#f-conj button").forEach(x => x.classList.toggle("activo", x === b));
+  filtro.conj = b.dataset.v; actualizar();
+});
+$("limpiar").onclick = () => {
+  Object.assign(filtro, {prov: "todas", tipo: "todos", conj: "todos"});
+  $("f-prov").value = "todas"; $("f-tipo").value = "todos";
+  document.querySelectorAll("#f-conj button").forEach(x => x.classList.toggle("activo", x.dataset.v === "todos"));
+  actualizar(); encuadrar();
+};
+
+/* ---------- Buscador de municipios ---------- */
+const MUNIS = Object.values(D.reduce((a, v) => { const k = v[3] + "|" + v[2]; (a[k] = a[k] || {mun: v[3], prov: v[2], n: 0, clave: sinTilde(v[3])}).n++; return a; }, {}))
+  .sort((a, b) => b.n - a.n);
+const busc = $("buscar"), sug = $("sugerencias");
+let resultados = [], activa = 0;
+function mostrarSug() {
+  const q = sinTilde(busc.value.trim());
+  resultados = q ? MUNIS.filter(m => m.clave.includes(q)).sort((a, b) => (b.clave.startsWith(q) - a.clave.startsWith(q)) || b.n - a.n).slice(0, 8) : [];
+  activa = 0;
+  sug.innerHTML = q && !resultados.length ? `<li style="cursor:default;color:var(--tenue)">Sin resultados en la muestra</li>`
+    : resultados.map((m, i) => `<li role="option" data-i="${i}" class="${i === activa ? "activa" : ""}"><span>${m.mun} <small>${m.prov}</small></span><small>${num(m.n)}</small></li>`).join("");
+}
+function irA(m) {
+  const sel = puntos.filter(p => p.datos[3] === m.mun && p.datos[2] === m.prov);
+  busc.value = m.mun; sug.innerHTML = ""; busc.blur();
+  if (movil()) desplegar(false);
+  mapa.fitBounds(L.latLngBounds(sel.map(p => p.getLatLng())), {...margen(), maxZoom: 13});
+}
+busc.oninput = mostrarSug;
+busc.onkeydown = e => {
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault(); if (!resultados.length) return;
+    activa = (activa + (e.key === "ArrowDown" ? 1 : -1) + resultados.length) % resultados.length;
+    [...sug.children].forEach((li, i) => li.classList.toggle("activa", i === activa));
+  } else if (e.key === "Enter" && resultados.length) irA(resultados[activa]);
+  else if (e.key === "Escape") sug.innerHTML = "";
+};
+sug.onmousedown = e => { const li = e.target.closest("li[data-i]"); if (li) { e.preventDefault(); irA(resultados[+li.dataset.i]); } };
+busc.onblur = () => setTimeout(() => sug.innerHTML = "", 150);
+
+/* ---------- Inicio ---------- */
+pintar(); actualizar();
 mapa.on("popupopen", () => { if (movil()) desplegar(false); });
-// Encuadre inicial: todas las viviendas, dejando sitio al panel
 mapa.fitBounds(L.latLngBounds(puntos.map(m => m.getLatLng())), margen());
-window.addEventListener("resize", () => mapa.invalidateSize());
+addEventListener("resize", () => mapa.invalidateSize());
 </script>
 </body>
 </html>
@@ -365,13 +590,20 @@ def main():
     fichero, nota = FICHERO, ""
     if args.publico:
         df, fichero = anonimizar(df), FICHERO_PUBLICO
-        nota = (" <br><br>Ubicaciones aproximadas (±1 km) y sin datos que identifiquen el anuncio. "
-                "Trabajo Final de Máster, UOC · "
-                '<a href="./">panel de resultados</a> · '
-                '<a href="https://github.com/MarioArocaPaez/tfm-vivienda-andalucia" target="_blank" rel="noopener">código</a>')
+        nota = (" Las ubicaciones son aproximadas (±1 km) y no se incluye ningún dato que identifique el anuncio. "
+                f'<a href="{REPO}" target="_blank" rel="noopener">Código del proyecto</a>.')
         os.makedirs(os.path.dirname(fichero), exist_ok=True)
+    # Rutas relativas al propio HTML: tipografía y panel de resultados (docs/)
+    carpeta = os.path.dirname(fichero)
+    fuentes = os.path.relpath(FUENTES, carpeta).replace(os.sep, "/")
+    panel = os.path.relpath(os.path.join(RAIZ, "docs", "index.html"), carpeta).replace(os.sep, "/")
+    panel = "./" if panel == "index.html" else panel
+    enlaces = (f'<a class="sec" href="{REPO}" target="_blank" rel="noopener">Código</a>'
+               f'<a class="prim" href="{panel}">← Panel de resultados</a>')
     html = (PLANTILLA.replace("__DATOS__", json.dumps(registros(df), ensure_ascii=False, separators=(",", ":")))
-                     .replace("__UMBRAL__", str(UMBRAL_ACIERTO)).replace("__NOTA__", nota))
+                     .replace("__TRAMOS__", json.dumps(TRAMOS)).replace("__UMBRAL__", str(UMBRAL_ACIERTO))
+                     .replace("__NOTA__", nota).replace("__FUENTES__", fuentes)
+                     .replace("__PANEL__", panel).replace("__ENLACES__", enlaces))
     with open(fichero, "w", encoding="utf-8") as f:
         f.write(html)
     n_prueba = int((df["conjunto"] == "prueba").sum())
