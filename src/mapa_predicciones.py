@@ -146,6 +146,7 @@ a{color:var(--uoc)}
 .barra-sup nav a.sec{border:2px solid var(--uoc);color:var(--uoc);padding:6px 12px}
 
 #mapa{position:fixed;top:var(--barra);left:0;right:0;bottom:0;background:#E9E9E6}
+.base-color{filter:saturate(.72) brightness(1.03)}
 
 /* Panel lateral */
 .panel{position:absolute;z-index:1000;top:calc(var(--barra) + 16px);left:16px;width:350px;max-height:calc(100% - var(--barra) - 32px);
@@ -318,6 +319,9 @@ select:focus{outline:none;border-color:var(--uoc);box-shadow:0 0 0 3px var(--cia
       <div class="titulo-bloque">Filtros <button id="limpiar" hidden>Quitar filtros</button></div>
       <div class="campo"><label for="f-prov">Provincia</label><select id="f-prov"></select></div>
       <div class="campo"><label for="f-tipo">Tipo de vivienda</label><select id="f-tipo"></select></div>
+      <div class="campo"><label>Mapa base</label>
+        <div class="seg fino" id="f-base"><button data-b="color" class="activo">Color</button><button data-b="gris">Gris</button><button data-b="satelite">Satélite</button></div>
+      </div>
       <div class="campo"><label>Conjunto</label>
         <div class="seg fino" id="f-conj"><button data-v="todos" class="activo">Todos</button><button data-v="1">Prueba</button><button data-v="0">Entrenamiento</button></div>
       </div>
@@ -383,11 +387,27 @@ const movil = () => matchMedia("(max-width: 700px)").matches;
 const tactil = matchMedia("(pointer: coarse)").matches;
 const mapa = L.map("mapa", {renderer: L.canvas({tolerance: tactil ? 10 : 3}), zoomControl: false, preferCanvas: true, zoomSnap: 0.25}).setView([37.35, -4.6], 8);
 L.control.zoom({position: "topright"}).addTo(mapa);
-const ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/";
-L.tileLayer(ESRI + "World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}", {
-  attribution: "Mapa base &copy; Esri, HERE, Garmin, &copy; colaboradores de OpenStreetMap", maxZoom: 16}).addTo(mapa);
+// Mapas base sin clave de API: OpenStreetMap (en color, algo desaturado para que destaquen los puntos),
+// gris claro de Esri y ortofoto de Esri con nombres de lugares
+const ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services/";
+const AT_ESRI = "Mapa base &copy; Esri, HERE, Garmin, &copy; colaboradores de OpenStreetMap";
 mapa.createPane("etiquetas"); mapa.getPane("etiquetas").style.zIndex = 650; mapa.getPane("etiquetas").style.pointerEvents = "none";
-L.tileLayer(ESRI + "World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}", {pane: "etiquetas", maxZoom: 16}).addTo(mapa);
+const BASES = {
+  color: {capas: [L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom: 18, className: "base-color",
+    attribution: "&copy; colaboradores de <a href=\"https://www.openstreetmap.org/copyright\" target=\"_blank\">OpenStreetMap</a>"})], borde: "rgba(0,0,60,.45)"},
+  gris: {capas: [L.tileLayer(ESRI + "Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}", {maxZoom: 16, attribution: AT_ESRI}),
+    L.tileLayer(ESRI + "Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}", {pane: "etiquetas", maxZoom: 16})], borde: "rgba(0,0,60,.35)"},
+  satelite: {capas: [L.tileLayer(ESRI + "World_Imagery/MapServer/tile/{z}/{y}/{x}", {maxZoom: 18, attribution: "Imágenes &copy; Esri, Maxar, Earthstar Geographics"}),
+    L.tileLayer(ESRI + "Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}", {pane: "etiquetas", maxZoom: 18})], borde: "#fff"}
+};
+let base = "color";
+function ponerBase(b) {
+  BASES[base].capas.forEach(c => mapa.removeLayer(c));
+  base = b; BASES[b].capas.forEach(c => c.addTo(mapa));
+  if (typeof puntos !== "undefined") puntos.forEach(p => p.setStyle({color: BASES[b].borde}));
+  document.querySelectorAll("#f-base button").forEach(x => x.classList.toggle("activo", x.dataset.b === b));
+}
+BASES.color.capas.forEach(c => c.addTo(mapa));
 
 const panel = $("panel"), abrir = $("abrir");
 function desplegar(a) { panel.classList.toggle("abierto", a); abrir.textContent = a ? "Cerrar" : "Opciones"; abrir.setAttribute("aria-expanded", a); }
@@ -426,7 +446,7 @@ function ficha(v) {
 /* ---------- Puntos ---------- */
 const capa = L.layerGroup().addTo(mapa);
 const puntos = D.map(v => {
-  const m = L.circleMarker([v[0], v[1]], {radius: 5, weight: 0.8, color: "rgba(0,0,60,.35)", fillOpacity: 0.9});
+  const m = L.circleMarker([v[0], v[1]], {radius: 5, weight: 0.9, color: BASES[base].borde, fillOpacity: 0.92});
   m.bindPopup(() => ficha(v), {maxWidth: 320, minWidth: 0, autoPanPaddingTopLeft: [16, 70], autoPanPaddingBottomRight: [16, 16]});
   m.datos = v;
   return m;
@@ -494,6 +514,7 @@ document.querySelectorAll("#f-conj button").forEach(b => b.onclick = () => {
   document.querySelectorAll("#f-conj button").forEach(x => x.classList.toggle("activo", x === b));
   filtro.conj = b.dataset.v; actualizar();
 });
+document.querySelectorAll("#f-base button").forEach(b => b.onclick = () => ponerBase(b.dataset.b));
 $("limpiar").onclick = () => {
   Object.assign(filtro, {prov: "todas", tipo: "todos", conj: "todos"});
   $("f-prov").value = "todas"; $("f-tipo").value = "todos";
