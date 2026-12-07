@@ -70,7 +70,7 @@ NOMBRES = {
     "dist_costa_km": "Distancia a la costa", "dist_capital_km": "Distancia a la capital",
     "renta_neta_persona": "Renta del municipio", "es_capital": "Capital de provincia",
     "parking": "Garaje", "jardin": "Jardín", "calefaccion": "Calefacción", "aire_acondicionado": "Aire acondicionado", "cocina_equipada": "Cocina equipada",
-    "puerta_blindada": "Puerta blindada", "balcon": "Balcón", "domotica": "Domótica",
+    "puerta_blindada": "Puerta blindada", "electrodomesticos": "Electrodomésticos", "balcon": "Balcón", "domotica": "Domótica",
     "obra_nueva": "Obra nueva", "tipo_vivienda": "Tipo de vivienda", "estado": "Estado",
     "orientacion": "Orientación", "provincia": "Provincia",
 }

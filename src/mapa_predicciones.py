@@ -11,7 +11,9 @@ muestra:
 Cada punto se colorea, a elección, por la precisión de la predicción (tramos de error
 absoluto: <10 %, 10-20 %, 20-35 % y >35 %), por si el precio real cae dentro del
 intervalo del 80 % o por la dirección del error (sobrestima o infravalora). Al pulsarlo
-se muestran sus datos, el precio real, el predicho y el intervalo de predicción del 80 %.
+se muestran sus datos, el precio real, el predicho, el intervalo de predicción del 80 % y
+los factores que más han movido su precio (valores SHAP del modelo que hizo esa
+predicción; ver contribuciones()).
 El panel lateral permite buscar un municipio, filtrar y ver las métricas de las
 viviendas visibles. Usa la misma identidad visual que el panel de resultados.
 
@@ -51,6 +53,7 @@ import pandas as pd
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from modelo_final import SALIDA, grupo_vivienda, intervalo  # noqa: E402
 from preprocesado import DATOS  # noqa: E402
+from predecir import _nombre  # noqa: E402
 
 FICHERO = os.path.join(SALIDA, "mapa_predicciones.html")
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -60,6 +63,82 @@ UMBRAL_ACIERTO = 0.10  # modo «dirección»: |error| por debajo del cual el pun
 TRAMOS = [0.10, 0.20, 0.35]  # modo «precisión»: límites de los tramos de error absoluto
 FUENTES = os.path.join(RAIZ, "docs", "fuentes")
 REPO = "https://github.com/MarioArocaPaez/tfm-vivienda-andalucia"
+EXPLICACIONES = os.path.join(SALIDA, "explicaciones_shap.csv")  # caché de las contribuciones SHAP
+N_FACTORES = 4  # factores que se muestran en la ficha de cada vivienda
+TEXTO_SEMANTICO = "Descripción del anuncio"
+PALABRAS = {"atico": "ático", "inversion": "inversión", "primera linea": "primera línea", "vistas mar": "vistas al mar"}
+
+
+def _factor(columna):
+    """Nombre del factor que se muestra en la ficha (agrupa columnas de la misma variable)."""
+    n = _nombre(columna)
+    if n.startswith("Ubicación"):
+        return "Ubicación exacta"
+    if n.startswith("Texto: "):
+        clave = n[7:]
+        return f"El anuncio menciona «{PALABRAS.get(clave, clave)}»"
+    return n
+
+
+def contribuciones(recalcular=False):
+    """Contribuciones SHAP (en logaritmo del precio) de cada vivienda, agrupadas por variable.
+
+    Cada vivienda se explica con el mismo modelo que hizo la predicción que muestra el mapa:
+    - prueba: el LightGBM del modelo final;
+    - entrenamiento: el LightGBM de la partición de validación cruzada que la predijo, que se
+      vuelve a entrenar con los mismos datos e hiperparámetros (reproduce la predicción exacta).
+    La corrección por texto (embeddings) se añade como un factor más. La suma de la referencia y de
+    todas las contribuciones es exactamente el logaritmo del precio predicho.
+    Tarda alrededor de un minuto; el resultado se guarda en EXPLICACIONES y se reutiliza mientras
+    las predicciones no cambien.
+    """
+    oof_csv = os.path.join(SALIDA, "predicciones_oof.csv")
+    if (not recalcular and os.path.exists(EXPLICACIONES)
+            and os.path.getmtime(EXPLICACIONES) > os.path.getmtime(oof_csv)):
+        return pd.read_csv(EXPLICACIONES, dtype={"id_anuncio": str}, encoding="utf-8-sig")
+
+    import joblib
+    from modelado import CV, MODELOS_DIR
+    from modelo_final import MODELO_TABULAR, cargar_conjuntos, parametros
+    from redes_neuronales import construir
+
+    print("Calculando las explicaciones SHAP de cada vivienda (≈1 min)...", flush=True)
+    X_train, X_test, y_train, _, ctx, ctx_train = cargar_conjuntos()[:6]
+    oof = pd.read_csv(oof_csv, dtype={"id_anuncio": str})
+    prueba = pd.read_csv(os.path.join(SALIDA, "predicciones_prueba.csv"), dtype={"id_anuncio": str})
+    assert (oof["id_anuncio"].values == ctx_train["id_anuncio"].values).all()
+    assert (prueba["id_anuncio"].values == ctx["id_anuncio"].values).all()
+
+    params = parametros()
+    c_train = np.zeros((len(X_train), X_train.shape[1] + 1))
+    for a, b in CV.split(X_train):
+        m = construir(MODELO_TABULAR, params).fit(X_train.iloc[a], y_train.iloc[a])
+        c_train[b] = m.predict(X_train.iloc[b], pred_contrib=True)
+    guardado = joblib.load(os.path.join(MODELOS_DIR, "modelo_final.joblib"))
+    c_test = guardado["modelo"].base_.predict(X_test[guardado["columnas"]], pred_contrib=True)
+
+    # Comprobación: referencia + contribuciones = predicción sin texto
+    assert np.allclose(c_train.sum(1), oof["oof_tabular"].values, atol=1e-6)
+    assert np.allclose(c_test.sum(1), np.log(prueba["pred_tabular"].values), atol=1e-6)
+
+    columnas = list(X_train.columns) + ["referencia"]
+    filas = pd.DataFrame(np.vstack([c_train, c_test]), columns=columnas)
+    grupos = {c: (c if c == "referencia" else _factor(c)) for c in columnas}
+    filas = filas.T.groupby(grupos).sum().T
+    filas[TEXTO_SEMANTICO] = np.concatenate([oof["oof_final"] - oof["oof_tabular"],
+                                             prueba["correccion_texto_log"]])
+    filas.insert(0, "id_anuncio", np.concatenate([oof["id_anuncio"], prueba["id_anuncio"]]))
+    filas.to_csv(EXPLICACIONES, index=False, encoding="utf-8-sig")
+    return filas
+
+
+def explicacion(fila, nombres):
+    """[referencia en €, resto en %, [[índice del factor, efecto en %], ...]] de una vivienda."""
+    efectos = fila.drop(["id_anuncio", "referencia"]).astype(float)
+    principales = efectos.abs().sort_values(ascending=False).index[:N_FACTORES]
+    resto = efectos.drop(principales).sum()
+    return [int(round(np.exp(fila["referencia"]), -3)), round(float(np.expm1(resto) * 100), 1),
+            [[nombres.index(f), round(float(np.expm1(efectos[f]) * 100), 1)] for f in principales]]
 
 
 def cargar():
@@ -108,6 +187,7 @@ def registros(df):
             1 if r.conjunto == "prueba" else 0,                  # 12
             r.estado, str(r.titulo)[:120] if pd.notna(r.titulo) else "",  # 13, 14
             r.enlace if isinstance(r.enlace, str) else "",       # 15
+            r.explicacion,                                       # 16
         ])
     return salida
 
@@ -239,6 +319,20 @@ select:focus{outline:none;border-color:var(--uoc);box-shadow:0 0 0 3px var(--cia
 .regla-ley{display:flex;gap:14px;font-size:12.5px;color:var(--suave);margin:8px 0 12px;flex-wrap:wrap}
 .regla-ley span{display:inline-flex;align-items:center;gap:5px}
 .regla-ley i{display:inline-block}
+.porque{border-top:1px solid var(--linea);margin:2px -18px 12px;padding:12px 18px 0}
+.w-tit{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--suave);margin-bottom:8px}
+.w-ref{display:flex;justify-content:space-between;gap:12px;font-size:14px;padding:4px 0}
+.w-ref b{color:var(--uoc)}
+.w-total{border-top:2px solid var(--uoc);margin-top:6px;padding-top:6px}
+.w-filas{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(50px,.9fr) auto;align-items:center;gap:5px 10px;font-size:13.5px}
+.w-et{line-height:1.2}
+.w-pista{position:relative;height:12px}
+.w-cero{position:absolute;left:50%;top:-3px;bottom:-3px;width:1px;background:var(--tenue)}
+.w-barra{position:absolute;top:1px;bottom:1px;background:#3D3DC2;border-radius:2px}
+.w-filas b{text-align:right;color:var(--uoc);white-space:nowrap}
+.w-resto{color:var(--tenue)!important}
+i.w-barra.w-resto{background:#C9CAD6}
+.w-nota{font-size:12px;color:var(--tenue);margin:6px 0 0;line-height:1.35}
 .chips{display:flex;flex-wrap:wrap;gap:5px}
 .chips span{font-size:13px;background:var(--fondo);padding:2px 8px;border-radius:2px;color:var(--cuerpo)}
 .f-tit{font-size:13px;color:var(--suave);margin:10px 0 0}
@@ -332,6 +426,7 @@ select:focus{outline:none;border-color:var(--uoc);box-shadow:0 0 0 3px var(--cia
 
 <script>
 const D = __DATOS__;
+const FACTORES = __FACTORES__;
 const T = __TRAMOS__;   // [10 %, 20 %, 35 %]
 const UMBRAL = __UMBRAL__;
 
@@ -416,9 +511,28 @@ const margen = () => movil()
   ? {paddingTopLeft: [20, 20], paddingBottomRight: [20, panel.offsetHeight + 20]}
   : {paddingTopLeft: [panel.offsetWidth + 40, 30], paddingBottomRight: [40, 30]};
 
+/* ---------- Por qué este precio (SHAP) ---------- */
+function porque([ref, resto, fs], pred) {
+  const filas = fs.map(([i, p]) => ({et: FACTORES[i], p})).concat([{et: "Resto de variables", p: resto, resto: true}]);
+  const m = Math.max(...filas.map(f => Math.abs(f.p)), 1);
+  const fila = f => {
+    const w = Math.abs(f.p) / m * 50;
+    return `<span class="w-et ${f.resto ? "w-resto" : ""}">${f.et}</span>
+      <span class="w-pista"><i class="w-cero"></i><i class="w-barra ${f.resto ? "w-resto" : ""}" style="${f.p >= 0 ? "left:50%" : `left:${50 - w}%`};width:${Math.max(w, .8)}%"></i></span>
+      <b class="${f.resto ? "w-resto" : ""}">${sg(f.p / 100)}</b>`;
+  };
+  return `<div class="porque">
+    <div class="w-tit">¿Por qué este precio?</div>
+    <div class="w-ref"><span>Vivienda media de referencia</span><b>${eur(ref)}</b></div>
+    <div class="w-filas">${filas.map(fila).join("")}</div>
+    <div class="w-ref w-total"><span>Precio predicho</span><b>${eur(pred)}</b></div>
+    <p class="w-nota">Valores SHAP: cuánto sube o baja cada variable el precio de la vivienda media de la muestra. Los efectos se multiplican.</p>
+  </div>`;
+}
+
 /* ---------- Ficha de la vivienda ---------- */
 function ficha(v) {
-  const [, , prov, mun, tipo, sup, hab, ban, real, pred, lo, hi, prueba, estado, titulo, enlace] = v;
+  const [, , prov, mun, tipo, sup, hab, ban, real, pred, lo, hi, prueba, estado, titulo, enlace, expl] = v;
   const e = err(v), cp = MODOS.precision.cats[MODOS.precision.cat(v)];
   const a0 = Math.min(lo, real, pred), b0 = Math.max(hi, real, pred), h = (b0 - a0) * 0.12 || 1;
   const min = a0 - h, max = b0 + h, r = max - min;
@@ -434,9 +548,10 @@ function ficha(v) {
       <div class="real" style="left:${x(real)}"></div>
       <div class="pred" style="left:${x(pred)};background:${cp.c}"></div></div>
     <div class="regla-et"><span style="left:${x(lo)}">${eur(lo)}</span><span style="left:${x(hi)}">${eur(hi)}</span></div>
-    <div class="regla-ley"><span><i style="width:14px;height:9px;background:var(--cian-suave);border:1px solid #9BE6F2"></i>Intervalo 80 % ${dentro(v) ? "(el real cae dentro)" : "(el real cae fuera)"}</span>
-      <span><i style="width:3px;height:12px;background:var(--uoc)"></i>Real</span>
+    <div class="regla-ley"><span><i style="width:14px;height:9px;background:var(--cian-suave);border:1px solid #9BE6F2"></i>Intervalo 80 %</span>
+      <span><i style="width:3px;height:12px;background:var(--uoc)"></i>Real${dentro(v) ? "" : " (fuera)"}</span>
       <span><i style="width:9px;height:9px;border-radius:50%;background:${cp.c}"></i>Predicho</span></div>
+    ${expl ? porque(expl, pred) : ""}
     <div class="chips">${chips.map(c => `<span>${c}</span>`).join("")}</div>
     ${titulo ? `<p class="f-tit">${titulo.replace(/</g, "&lt;")}</p>` : ""}
     ${enlace ? `<a class="f-enlace" href="${enlace}" target="_blank" rel="noopener">Ver anuncio original ↗</a>` : ""}
@@ -447,7 +562,7 @@ function ficha(v) {
 const capa = L.layerGroup().addTo(mapa);
 const puntos = D.map(v => {
   const m = L.circleMarker([v[0], v[1]], {radius: 5, weight: 0.9, color: BASES[base].borde, fillOpacity: 0.92});
-  m.bindPopup(() => ficha(v), {maxWidth: 320, minWidth: 0, autoPanPaddingTopLeft: [16, 70], autoPanPaddingBottomRight: [16, 16]});
+  m.bindPopup(() => ficha(v), {maxWidth: 320, minWidth: 0, maxHeight: Math.max(320, innerHeight - (movil() ? 330 : 200)), autoPanPaddingTopLeft: [16, 70], autoPanPaddingBottomRight: [16, movil() ? 200 : 16]});
   m.datos = v;
   return m;
 });
@@ -606,8 +721,13 @@ def main():
     ap.add_argument("--servir", action="store_true", help="servir el mapa en la red local para verlo en el móvil")
     ap.add_argument("--puerto", type=int, default=8000)
     ap.add_argument("--publico", action="store_true", help="versión anonimizada para GitHub Pages (docs/mapa.html)")
+    ap.add_argument("--recalcular", action="store_true", help="recalcular las explicaciones SHAP aunque haya caché")
     args = ap.parse_args()
     df = cargar()
+    contrib = contribuciones(args.recalcular)
+    nombres = sorted(c for c in contrib.columns if c not in ("id_anuncio", "referencia"))
+    expl = {f["id_anuncio"]: explicacion(f, nombres) for _, f in contrib.iterrows()}
+    df["explicacion"] = df["id_anuncio"].map(expl)
     fichero, nota = FICHERO, ""
     if args.publico:
         df, fichero = anonimizar(df), FICHERO_PUBLICO
@@ -622,6 +742,7 @@ def main():
     enlaces = (f'<a class="sec" href="{REPO}" target="_blank" rel="noopener">Código</a>'
                f'<a class="prim" href="{panel}">← Panel de resultados</a>')
     html = (PLANTILLA.replace("__DATOS__", json.dumps(registros(df), ensure_ascii=False, separators=(",", ":")))
+                     .replace("__FACTORES__", json.dumps(nombres, ensure_ascii=False))
                      .replace("__TRAMOS__", json.dumps(TRAMOS)).replace("__UMBRAL__", str(UMBRAL_ACIERTO))
                      .replace("__NOTA__", nota).replace("__FUENTES__", fuentes)
                      .replace("__PANEL__", panel).replace("__ENLACES__", enlaces))
