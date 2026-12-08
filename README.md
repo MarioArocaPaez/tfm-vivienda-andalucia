@@ -286,6 +286,16 @@ python src/experimento_vecinos.py --reajustar  # incluye el reajuste con Optuna 
 python src/experimento_tramos.py   # ~4 min
 ```
 
+### Experimento: modelo de lenguaje más grande para el texto
+
+`src/experimento_texto.py` repite la corrección por texto del modelo final con los embeddings de modelos E5 más grandes (`multilingual-e5-base`, 768 dimensiones, y `multilingual-e5-large`, 1024) para comprobar si captan mejor lo que dice el anuncio. En cada partición entrena una sola vez el LightGBM y ajusta una ridge por cada conjunto de embeddings; con e5-small reproduce exactamente las cifras del modelo final.
+
+```bash
+python src/embeddings_texto.py --modelo base    # embeddings con e5-base (~15-30 min en CPU)
+python src/embeddings_texto.py --modelo large   # embeddings con e5-large (~45-90 min en CPU)
+python src/experimento_texto.py                 # compara los que existan (~2 min)
+```
+
 ### Redes neuronales
 
 `src/redes_neuronales.py` evalúa dos usos de redes neuronales sobre el mejor modelo ampliado:
@@ -436,6 +446,7 @@ tfm-vivienda-andalucia/
 │   ├── redes_neuronales.py           MLP y corrección por texto
 │   ├── experimento_vecinos.py        experimento descartado: precio de las viviendas cercanas
 │   ├── experimento_tramos.py         experimento descartado: modelos por tramo de precio
+│   ├── experimento_texto.py          experimento: modelos de lenguaje más grandes para el texto
 │   ├── modelo_final.py               modelo final e intervalos de predicción
 │   ├── predecir.py                   predicción de nuevas viviendas con el modelo final
 │   ├── mapa_predicciones.py          mapa interactivo de precio real frente a predicho

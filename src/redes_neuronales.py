@@ -112,8 +112,8 @@ def rmse(a, b):
     return float(np.sqrt(np.mean((np.asarray(a) - np.asarray(b)) ** 2)))
 
 
-def cargar_embeddings(ids):
-    z = np.load(EMBEDDINGS, allow_pickle=True)
+def cargar_embeddings(ids, fichero=EMBEDDINGS):
+    z = np.load(fichero, allow_pickle=True)
     E = pd.DataFrame(z["embeddings"], index=z["id_anuncio"].astype(str))
     return E.loc[ids].to_numpy()
 
