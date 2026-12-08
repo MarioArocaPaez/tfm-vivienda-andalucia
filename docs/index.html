@@ -127,6 +127,9 @@ h2{font-size:clamp(24px,2.6vw,32px);margin:0;letter-spacing:-.01em;line-height:1
 .minis{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
 .mini{background:var(--fondo);padding:12px 14px;border-left:3px solid var(--cian)}
 .mini .cifra{font-size:clamp(20px,1.8vw,24px);font-weight:700;color:var(--uoc);white-space:nowrap}
+.minis-col{grid-template-columns:1fr}
+.mini.tenue{border-left-color:var(--gris)}
+.mini.hueco{background:#fff;border:1px dashed var(--gris);border-left:3px dashed var(--gris)}
 .mini .nombre{font-size:14px;color:var(--suave)}
 .reparto{display:flex;height:32px;overflow:hidden;gap:2px;margin:6px 0 8px}
 .reparto div{display:flex;align-items:center;justify-content:center;color:#fff;font-size:14px;font-weight:700}
@@ -224,6 +227,10 @@ footer a{color:#fff}
   .cta-mapa .boton{margin-right:0}
   .cta-mapa div{padding-right:40px}
   footer .columnas{grid-template-columns:1fr}
+  #tabla-duan{font-size:13px}
+  #tabla-duan th,#tabla-duan td{padding:8px 4px}
+  #tabla-duan .chip{display:none}
+  #tabla-duan td:first-child{white-space:normal}
 }
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
 </style>
@@ -237,6 +244,7 @@ footer a{color:#fff}
     <a class="sec" href="#datos">Datos</a>
     <a class="sec" href="#modelos">Modelos</a>
     <a class="sec" href="#mejora">Mejora</a>
+    <a class="sec" href="#alternativas">Alternativas</a>
     <a class="sec" href="#variables">Variables</a>
     <a class="sec" href="#fiabilidad">Fiabilidad</a>
     <a class="sec" href="#territorio">Territorio</a>
@@ -331,8 +339,40 @@ footer a{color:#fff}
     </div>
   </section>
 
+  <section id="alternativas">
+    <div class="cabecera-seccion"><span class="num">04</span><h2>Alternativas evaluadas</h2></div>
+    <p class="intro" id="intro-alt"></p>
+    <div class="rejilla">
+      <div class="tarjeta c7">
+        <h3>Cambio del error con cada alternativa</h3>
+        <p class="clave" id="clave-alt"></p>
+        <div class="leyenda"><span><i style="background:var(--azul)"></i>Menos error</span><span><i style="background:var(--naranja)"></i>Más error</span></div>
+        <div id="g-alt"></div>
+        <div class="pie">Cambio del MAE en validación cruzada frente a la referencia de cada experimento: el LightGBM ampliado o, para el modelo de texto, el modelo final con e5-small. Negativo = menos error.</div>
+      </div>
+      <div class="tarjeta c5">
+        <h3>El límite está en los datos</h3>
+        <p class="clave" id="clave-oraculo"></p>
+        <div class="minis minis-col" id="g-oraculo"></div>
+        <div class="pie">R² en escala logarítmica, validación cruzada. El tramo real no se puede conocer al predecir: es una cota teórica, no un modelo utilizable.</div>
+      </div>
+      <div class="tarjeta c6">
+        <h3>Dos formas de medir el R²</h3>
+        <p class="clave" id="clave-r2"></p>
+        <div class="minis" id="g-r2"></div>
+        <div class="pie">Conjunto de prueba. El R² en euros se basa en el error al cuadrado, por lo que lo dominan las viviendas más caras.</div>
+      </div>
+      <div class="tarjeta c6">
+        <h3>Corrección de Duan al volver a euros</h3>
+        <p class="clave">El modelo predice el logaritmo del precio y, al deshacerlo, estima la mediana. La corrección de Duan estima la media: mejora el R² y el RMSE a costa de algo de MAE y MdAPE.</p>
+        <div style="overflow-x:auto"><table id="tabla-duan"></table></div>
+        <div class="pie">Conjunto de prueba. Factores estimados con los residuos fuera de muestra del entrenamiento. El modelo mantiene la mediana como predicción principal.</div>
+      </div>
+    </div>
+  </section>
+
   <section id="variables">
-    <div class="cabecera-seccion"><span class="num">04</span><h2>Qué mira el modelo</h2></div>
+    <div class="cabecera-seccion"><span class="num">05</span><h2>Qué mira el modelo</h2></div>
     <p class="intro">Importancia de las variables según los valores SHAP del modelo final: cuánto mueve, en promedio, cada variable la predicción de una vivienda.</p>
     <div class="rejilla">
       <div class="tarjeta c7">
@@ -352,7 +392,7 @@ footer a{color:#fff}
   </section>
 
   <section id="fiabilidad">
-    <div class="cabecera-seccion"><span class="num">05</span><h2>¿Cuánto fiarse de una predicción?</h2></div>
+    <div class="cabecera-seccion"><span class="num">06</span><h2>¿Cuánto fiarse de una predicción?</h2></div>
     <p class="intro" id="intro-fiabilidad"></p>
     <div class="rejilla">
       <div class="tarjeta c6">
@@ -385,7 +425,7 @@ footer a{color:#fff}
   </section>
 
   <section id="territorio">
-    <div class="cabecera-seccion"><span class="num">06</span><h2>Costa e interior</h2></div>
+    <div class="cabecera-seccion"><span class="num">07</span><h2>Costa e interior</h2></div>
     <p class="intro" id="intro-territorio"></p>
     <div class="rejilla">
       <div class="tarjeta c12">
@@ -423,7 +463,7 @@ footer a{color:#fff}
 <div id="tip" role="tooltip"></div>
 
 <script>
-const D = {"kpis":{"viviendas":6763,"municipios":156,"provincias":8,"extraidos":10857,"mae":73322.0,"mdape":15.1,"r2":0.78,"rmse":165888.0,"cobertura80":79.6,"cobertura90":91.0,"dentro20":61.8,"mejora_mae_base":9.7,"mdape_lineal":23.0,"precio_mediano":246000.0},"embudo":[{"etapa":"Anuncios extraídos","n":10857},{"etapa":"Con ficha de detalle validada","n":7923},{"etapa":"Tras las 11 reglas de limpieza","n":6763}],"provincias":[{"provincia":"Almería","n":633},{"provincia":"Cádiz","n":1204},{"provincia":"Córdoba","n":730},{"provincia":"Granada","n":623},{"provincia":"Huelva","n":533},{"provincia":"Jaén","n":819},{"provincia":"Málaga","n":1641},{"provincia":"Sevilla","n":580}],"tipos":{"Pisos y otros":4047,"Casas":2716},"modelos":[{"modelo":"Regresión lineal","cv_mae":101042.0,"cv_mae_desv":7697.0,"test_mdape":23.0,"test_r2":0.611},{"modelo":"Random Forest","cv_mae":83405.0,"cv_mae_desv":6934.0,"test_mdape":17.6,"test_r2":0.695},{"modelo":"XGBoost","cv_mae":78642.0,"cv_mae_desv":7218.0,"test_mdape":16.3,"test_r2":0.748},{"modelo":"LightGBM","cv_mae":78091.0,"cv_mae_desv":6078.0,"test_mdape":16.4,"test_r2":0.738},{"modelo":"CatBoost","cv_mae":78863.0,"cv_mae_desv":5902.0,"test_mdape":16.9,"test_r2":0.732}],"evolucion":[{"fase":"LightGBM inicial","cv_mae":78091.0,"test_mae":81199.0,"test_mdape":16.4,"test_r2":0.738},{"fase":"+ texto, geografía y renta","cv_mae":72296.0,"test_mae":74836.0,"test_mdape":14.7,"test_r2":0.758},{"fase":"+ corrección por texto (final)","cv_mae":71551.0,"test_mae":73322.0,"test_mdape":15.1,"test_r2":0.78}],"ablacion":[{"grupo":"Geografía","cambio":-4.2},{"grupo":"Texto del anuncio","cambio":-3.4},{"grupo":"Renta municipal","cambio":-0.7},{"grupo":"Los tres juntos","cambio":-7.2}],"segmentos_prov":[{"segmento":"Granada","mdape":12.0},{"segmento":"Huelva","mdape":13.8},{"segmento":"Sevilla","mdape":14.2},{"segmento":"Cádiz","mdape":14.5},{"segmento":"Málaga","mdape":14.8},{"segmento":"Almería","mdape":14.9},{"segmento":"Córdoba","mdape":17.4},{"segmento":"Jaén","mdape":18.3}],"segmentos_tipo":{"Pisos y otros":14.4,"Casas":16.6},"quintiles":[{"q":"Q1","sesgo":12.7,"mdape":19.6,"cobertura":69.5,"rango":"25–133 mil €"},{"q":"Q2","sesgo":-0.0,"mdape":13.3,"cobertura":85.2,"rango":"135–199 mil €"},{"q":"Q3","sesgo":-0.3,"mdape":11.3,"cobertura":84.9,"rango":"200–280 mil €"},{"q":"Q4","sesgo":-1.7,"mdape":14.1,"cobertura":85.7,"rango":"281–432 mil €"},{"q":"Q5","sesgo":-11.1,"mdape":18.6,"cobertura":72.9,"rango":"434–3.695 mil €"}],"anchura":{"piso_otros":[-24.9,32.5],"casa":[-32.0,47.1]},"importancia":[{"variable":"Superficie","valor":12.0},{"variable":"Baños","valor":8.1},{"variable":"Distancia a la costa","valor":6.5},{"variable":"Piscina","valor":6.5},{"variable":"Valor medio provincial (MIVAU)","valor":6.3},{"variable":"Ubicación (latitud)","valor":5.6},{"variable":"Garaje","valor":4.6},{"variable":"Distancia a la capital","valor":3.8},{"variable":"Compraventas en el municipio","valor":3.3},{"variable":"Jardín","valor":3.2}],"territorio":[{"variable":"Compraventas en el municipio","costa":2.5,"interior":4.2},{"variable":"Población del municipio","costa":2.2,"interior":3.6},{"variable":"Renta del municipio","costa":2.3,"interior":3.5},{"variable":"Distancia a la capital","costa":3.4,"interior":4.1},{"variable":"Garaje","costa":4.3,"interior":4.9},{"variable":"Baños","costa":7.9,"interior":8.3},{"variable":"Valor medio provincial (MIVAU)","costa":6.1,"interior":6.4},{"variable":"Jardín","costa":3.2,"interior":3.1},{"variable":"Distancia a la costa","costa":6.7,"interior":6.3},{"variable":"Piscina","costa":6.8,"interior":6.1},{"variable":"Ubicación (latitud)","costa":6.1,"interior":5.2},{"variable":"Superficie","costa":12.5,"interior":11.5}],"equipamiento":[{"equipamiento":"Piscina","costa":11.2,"interior":11.4},{"equipamiento":"Garaje","costa":5.5,"interior":6.8},{"equipamiento":"Jardín","costa":5.9,"interior":7.0},{"equipamiento":"Aire acondicionado","costa":1.8,"interior":2.6},{"equipamiento":"Terraza","costa":1.5,"interior":1.6},{"equipamiento":"Ascensor","costa":-0.1,"interior":0.1}],"n_prueba":1362,"n_costa":3479,"n_interior":3284};
+const D = {"kpis":{"viviendas":6763,"municipios":156,"provincias":8,"extraidos":10857,"mae":73322.0,"mdape":15.1,"r2":0.78,"rmse":165888.0,"cobertura80":79.6,"cobertura90":91.0,"dentro20":61.8,"mejora_mae_base":9.7,"mdape_lineal":23.0,"precio_mediano":246000.0,"r2_log":0.87,"top10_sse":51.0,"top10_pct":0.7,"top10_precio_min":1500000.0},"embudo":[{"etapa":"Anuncios extraídos","n":10857},{"etapa":"Con ficha de detalle validada","n":7923},{"etapa":"Tras las 11 reglas de limpieza","n":6763}],"provincias":[{"provincia":"Almería","n":633},{"provincia":"Cádiz","n":1204},{"provincia":"Córdoba","n":730},{"provincia":"Granada","n":623},{"provincia":"Huelva","n":533},{"provincia":"Jaén","n":819},{"provincia":"Málaga","n":1641},{"provincia":"Sevilla","n":580}],"tipos":{"Pisos y otros":4047,"Casas":2716},"modelos":[{"modelo":"Regresión lineal","cv_mae":101042.0,"cv_mae_desv":7697.0,"test_mdape":23.0,"test_r2":0.611},{"modelo":"Random Forest","cv_mae":83405.0,"cv_mae_desv":6934.0,"test_mdape":17.6,"test_r2":0.695},{"modelo":"XGBoost","cv_mae":78642.0,"cv_mae_desv":7218.0,"test_mdape":16.3,"test_r2":0.748},{"modelo":"LightGBM","cv_mae":78091.0,"cv_mae_desv":6078.0,"test_mdape":16.4,"test_r2":0.738},{"modelo":"CatBoost","cv_mae":78863.0,"cv_mae_desv":5902.0,"test_mdape":16.9,"test_r2":0.732}],"evolucion":[{"fase":"LightGBM inicial","cv_mae":78091.0,"test_mae":81199.0,"test_mdape":16.4,"test_r2":0.738},{"fase":"+ texto, geografía y renta","cv_mae":72296.0,"test_mae":74836.0,"test_mdape":14.7,"test_r2":0.758},{"fase":"+ corrección por texto (final)","cv_mae":71551.0,"test_mae":73322.0,"test_mdape":15.1,"test_r2":0.78}],"ablacion":[{"grupo":"Geografía","cambio":-4.2},{"grupo":"Texto del anuncio","cambio":-3.4},{"grupo":"Renta municipal","cambio":-0.7},{"grupo":"Los tres juntos","cambio":-7.2}],"segmentos_prov":[{"segmento":"Granada","mdape":12.0},{"segmento":"Huelva","mdape":13.8},{"segmento":"Sevilla","mdape":14.2},{"segmento":"Cádiz","mdape":14.5},{"segmento":"Málaga","mdape":14.8},{"segmento":"Almería","mdape":14.9},{"segmento":"Córdoba","mdape":17.4},{"segmento":"Jaén","mdape":18.3}],"segmentos_tipo":{"Pisos y otros":14.4,"Casas":16.6},"quintiles":[{"q":"Q1","sesgo":12.7,"mdape":19.6,"cobertura":69.5,"rango":"25–133 mil €"},{"q":"Q2","sesgo":-0.0,"mdape":13.3,"cobertura":85.2,"rango":"135–199 mil €"},{"q":"Q3","sesgo":-0.3,"mdape":11.3,"cobertura":84.9,"rango":"200–280 mil €"},{"q":"Q4","sesgo":-1.7,"mdape":14.1,"cobertura":85.7,"rango":"281–432 mil €"},{"q":"Q5","sesgo":-11.1,"mdape":18.6,"cobertura":72.9,"rango":"434–3.695 mil €"}],"anchura":{"piso_otros":[-24.9,32.5],"casa":[-32.0,47.1]},"importancia":[{"variable":"Superficie","valor":12.0},{"variable":"Baños","valor":8.1},{"variable":"Distancia a la costa","valor":6.5},{"variable":"Piscina","valor":6.5},{"variable":"Valor medio provincial (MIVAU)","valor":6.3},{"variable":"Ubicación (latitud)","valor":5.6},{"variable":"Garaje","valor":4.6},{"variable":"Distancia a la capital","valor":3.8},{"variable":"Compraventas en el municipio","valor":3.3},{"variable":"Jardín","valor":3.2}],"territorio":[{"variable":"Compraventas en el municipio","costa":2.5,"interior":4.2},{"variable":"Población del municipio","costa":2.2,"interior":3.6},{"variable":"Renta del municipio","costa":2.3,"interior":3.5},{"variable":"Distancia a la capital","costa":3.4,"interior":4.1},{"variable":"Garaje","costa":4.3,"interior":4.9},{"variable":"Baños","costa":7.9,"interior":8.3},{"variable":"Valor medio provincial (MIVAU)","costa":6.1,"interior":6.4},{"variable":"Jardín","costa":3.2,"interior":3.1},{"variable":"Distancia a la costa","costa":6.7,"interior":6.3},{"variable":"Piscina","costa":6.8,"interior":6.1},{"variable":"Ubicación (latitud)","costa":6.1,"interior":5.2},{"variable":"Superficie","costa":12.5,"interior":11.5}],"equipamiento":[{"equipamiento":"Piscina","costa":11.2,"interior":11.4},{"equipamiento":"Garaje","costa":5.5,"interior":6.8},{"equipamiento":"Jardín","costa":5.9,"interior":7.0},{"equipamiento":"Aire acondicionado","costa":1.8,"interior":2.6},{"equipamiento":"Terraza","costa":1.5,"interior":1.6},{"equipamiento":"Ascensor","costa":-0.1,"interior":0.1}],"n_prueba":1362,"n_costa":3479,"n_interior":3284,"alternativas":{"filas":[{"familia":"Precio de las vecinas","nombre":"Precio por m² de las 5, 10 y 25 más cercanas","cambio":0.62,"mae":72741.0,"mae_ref":72296.0,"r2":null,"r2_ref":null},{"familia":"Precio de las vecinas","nombre":"Solo vecinas del mismo tipo","cambio":0.96,"mae":72987.0,"mae_ref":72296.0,"r2":null,"r2_ref":null},{"familia":"Modelos por tramo de precio","nombre":"Ponderado por probabilidad (10/90)","cambio":0.44,"mae":72620.0,"mae_ref":72298.0,"r2":0.8574,"r2_ref":0.8634},{"familia":"Modelos por tramo de precio","nombre":"Ponderado por probabilidad (15/85)","cambio":0.84,"mae":72907.0,"mae_ref":72298.0,"r2":0.8574,"r2_ref":0.8634},{"familia":"Modelos por tramo de precio","nombre":"Tramo más probable (15/85)","cambio":3.12,"mae":74556.0,"mae_ref":72298.0,"r2":0.8481,"r2_ref":0.8634},{"familia":"Clústeres de viviendas","nombre":"Número de clúster (k = 20)","cambio":-0.05,"mae":72260.0,"mae_ref":72298.0,"r2":0.8637,"r2_ref":0.8634},{"familia":"Clústeres de viviendas","nombre":"Número de clúster (k = 5)","cambio":0.44,"mae":72617.0,"mae_ref":72298.0,"r2":0.8635,"r2_ref":0.8634},{"familia":"Clústeres de viviendas","nombre":"Distancias a los centros (k = 5)","cambio":2.14,"mae":73847.0,"mae_ref":72298.0,"r2":0.8595,"r2_ref":0.8634},{"familia":"Modelo de texto más grande","nombre":"e5-base (768 dimensiones)","cambio":-0.5,"mae":71190.0,"mae_ref":71551.0,"r2":0.8681,"r2_ref":0.8675},{"familia":"Modelo de texto más grande","nombre":"e5-large (1024 dimensiones)","cambio":-0.05,"mae":71518.0,"mae_ref":71551.0,"r2":0.8682,"r2_ref":0.8675}],"duan":[{"variante":"sin corrección","r2":0.78,"rmse":165888.0,"mae":73322.0,"mdape":15.1},{"variante":"Duan global","r2":0.788,"rmse":162643.0,"mae":73804.0,"mdape":15.5},{"variante":"Duan por grupo","r2":0.791,"rmse":161693.0,"mae":73730.0,"mdape":15.8}],"oraculo":{"r2":0.905,"r2_ref":0.863,"r2_real":0.857,"mae":-14.5}}};
 const C = {uoc: "#000078", azul: "#3D3DC2", claro: "#A3A3E3", naranja: "#E0662A", gris: "#BDBFCC"};
 
 /* ---------- Formato español ---------- */
@@ -451,7 +491,7 @@ function barras(el, filas, op = {}) {
   const min = op.min ?? 0, max = op.max ?? Math.max(...filas.map(f => f.v + (f.err || 0))) * 1.02;
   const x = v => (v - min) / (max - min) * 100;
   const z = x(0);
-  let h = `<div class="barras">`;
+  let h = `<div class="barras ${op.apilar ? "apilar" : ""}">`;
   for (const f of filas) {
     const a = Math.min(x(f.v), z), b = Math.max(x(f.v), z);
     h += `<div class="fila" data-tip="${esc(f.tip || "")}">
@@ -519,7 +559,7 @@ const lin = D.modelos.find(m => m.modelo === "Regresión lineal");
 const kpis = [
   {n: "Error mediano", c: num(K.mdape, 1) + "<small>%</small>", t: `MdAPE en prueba · regresión lineal: <b>${pct(K.mdape_lineal)}</b>`, d: 1},
   {n: "MAE", c: num(K.mae) + "<small>€</small>", t: `error absoluto medio, sobre un precio mediano de ${eur(K.precio_mediano)}`, d: 1},
-  {n: "R²", c: num(K.r2, 3), t: `El modelo explica el ${num(K.r2 * 100, 0)} % de la variación del precio`, d: 1},
+  {n: "R²", c: num(K.r2_log, 3), t: `en escala logarítmica · en euros: <b>${num(K.r2, 3)}</b>`, d: 1},
   {n: "Aciertos ±20 %", c: num(K.dentro20, 1) + "<small>%</small>", t: "de las predicciones a menos de un 20 % del precio real"},
   {n: "Cobertura 80 %", c: num(K.cobertura80, 1) + "<small>%</small>", t: `del precio real dentro del intervalo · al 90 %: <b>${pct(K.cobertura90)}</b>`},
   {n: "Mejora del MAE", c: "−" + num(K.mejora_mae_base, 1) + "<small>%</small>", t: "frente al LightGBM con las variables iniciales"},
@@ -558,18 +598,18 @@ barras($("g-modelos"), mods.map(m => ({et: m.modelo, v: m.cv_mae, err: m.cv_mae_
   color: m === mejor ? C.uoc : C.gris,
   tip: `<b>${m.modelo}</b><br>MAE en validación cruzada: ${eur(m.cv_mae)}<br>Desviación entre particiones: ± ${eur(m.cv_mae_desv)}`})),
   {tabla: tablaDatos(["Modelo", "MAE CV", "Desv."], mods.map(m => [m.modelo, eur(m.cv_mae), eur(m.cv_mae_desv)]))});
-$("tabla-modelos").innerHTML = `<thead><tr><th>Modelo</th><th>MdAPE</th><th>R²</th></tr></thead><tbody>${
+$("tabla-modelos").innerHTML = `<thead><tr><th>Modelo</th><th>MdAPE</th><th>R² euros</th></tr></thead><tbody>${
   mods.map(m => `<tr class="${m === mejor ? "elegido" : ""}"><td>${m.modelo}${m === mejor ? '<span class="chip">elegido</span>' : ""}</td>
   <td>${pct(m.test_mdape)}</td><td>${num(m.test_r2, 3)}</td></tr>`).join("")}</tbody>`;
 
 /* ---------- 03 Mejora ---------- */
 const ev = D.evolucion, e1 = ev[0], eF = ev.at(-1);
-$("clave-evolucion").textContent = `El MAE en prueba baja de ${eur(e1.test_mae)} a ${eur(eF.test_mae)} y el R² sube de ${num(e1.test_r2, 3)} a ${num(eF.test_r2, 3)}.`;
+$("clave-evolucion").textContent = `El MAE en prueba baja de ${eur(e1.test_mae)} a ${eur(eF.test_mae)} y el R² en euros sube de ${num(e1.test_r2, 3)} a ${num(eF.test_r2, 3)}.`;
 $("g-pasos").innerHTML = ev.map((e, i) => `<div class="paso ${i === ev.length - 1 ? "final" : ""}"><div class="f">${i + 1}. ${e.fase}</div>
-  <div class="m"><span>MdAPE</span><b>${pct(e.test_mdape)}</b></div><div class="m"><span>R²</span><b>${num(e.test_r2, 3)}</b></div></div>`).join("");
+  <div class="m"><span>MdAPE</span><b>${pct(e.test_mdape)}</b></div><div class="m"><span>R² euros</span><b>${num(e.test_r2, 3)}</b></div></div>`).join("");
 barrasDobles($("g-evolucion"), ev.map((e, i) => ({et: `${i + 1}. ${e.fase}`, a: e.cv_mae, b: e.test_mae,
   va: eur(e.cv_mae), vb: eur(e.test_mae),
-  tip: `<b>${e.fase}</b><br>MAE validación cruzada: ${eur(e.cv_mae)}<br>MAE prueba: ${eur(e.test_mae)}<br>MdAPE prueba: ${pct(e.test_mdape)} · R²: ${num(e.test_r2, 3)}`})),
+  tip: `<b>${e.fase}</b><br>MAE validación cruzada: ${eur(e.cv_mae)}<br>MAE prueba: ${eur(e.test_mae)}<br>MdAPE prueba: ${pct(e.test_mdape)} · R² euros: ${num(e.test_r2, 3)}`})),
   [C.gris, C.azul], {tabla: tablaDatos(["Fase", "MAE CV", "MAE prueba", "MdAPE", "R²"],
     ev.map(e => [e.fase, eur(e.cv_mae), eur(e.test_mae), pct(e.test_mdape), num(e.test_r2, 3)]))});
 
@@ -584,7 +624,45 @@ $("g-ablacion-minis").innerHTML = [[eur(e1.cv_mae), "MAE en validación cruzada 
   [eur(ev[1].cv_mae), "MAE con geografía, texto y renta"]].map(([c, n]) =>
   `<div class="mini"><div class="cifra">${c}</div><div class="nombre">${n}</div></div>`).join("");
 
-/* ---------- 04 Variables ---------- */
+/* ---------- 04 Alternativas evaluadas ---------- */
+const A = D.alternativas;
+if (A && A.filas.length) {
+  const fams = [...new Set(A.filas.map(f => f.familia))];
+  const mejor = Math.min(...A.filas.map(f => f.cambio)), peor = Math.max(...A.filas.map(f => f.cambio));
+  $("intro-alt").innerHTML = `Además del modelo final se probaron ${fams.length} familias de alternativas para reducir el error, en especial en los precios extremos. Todas se evaluaron con la misma validación cruzada; ninguna mejora de forma consistente, así que el modelo final no cambia.`;
+  $("clave-alt").textContent = `Todas quedan entre un ${signo(mejor, 1)} y un ${signo(peor, 1)} de MAE: diferencias dentro del ruido de la validación cruzada o claramente peores.`;
+  const lim = Math.ceil(Math.max(...A.filas.map(f => Math.abs(f.cambio))) * 2) / 2 + .5;
+  barras($("g-alt"), A.filas.map(f => ({et: f.nombre, sub: f.familia, v: f.cambio, val: signo(f.cambio, 2),
+    color: f.cambio < 0 ? C.azul : C.naranja,
+    tip: `<b>${f.familia}</b><br>${f.nombre}<br>MAE: ${eur(f.mae_ref)} → ${eur(f.mae)}`
+      + (f.r2 != null ? `<br>R² log: ${num(f.r2_ref, 4)} → ${num(f.r2, 4)}` : "")})), {min: -lim, max: lim, apilar: true,
+    tabla: tablaDatos(["Familia", "Alternativa", "MAE ref.", "MAE", "Cambio", "R² log"],
+      A.filas.map(f => [f.familia, f.nombre, eur(f.mae_ref), eur(f.mae), signo(f.cambio, 2), f.r2 != null ? num(f.r2, 4) : "—"]))});
+} else document.getElementById("alternativas").hidden = true;
+
+if (A && A.oraculo) {
+  const o = A.oraculo;
+  $("clave-oraculo").textContent = `Con un modelo por tramo de precio, si se supiera de antemano si la vivienda es barata, media o cara, el error bajaría un ${num(-o.mae, 0)} %. Pero ese tramo hay que predecirlo, y el clasificador no reconoce bien las viviendas extremas: falta información en el anuncio para distinguir, por ejemplo, una vivienda de lujo.`;
+  $("g-oraculo").innerHTML = [[num(o.r2_ref, 3), "un único LightGBM para todas las viviendas", ""],
+    [num(o.r2_real, 3), "un LightGBM por tramo, con el tramo predicho", "tenue"],
+    [num(o.r2, 3), "con el tramo real conocido (cota teórica)", "hueco"]]
+    .map(([c, n, cl]) => `<div class="mini ${cl}"><div class="cifra">${c}</div><div class="nombre">${n}</div></div>`).join("");
+} else if ($("g-oraculo")) $("g-oraculo").closest(".tarjeta").hidden = true;
+
+$("clave-r2").innerHTML = `Las ${num(10)} viviendas con más error (el ${pct(K.top10_pct)} de la prueba, ninguna por debajo de ${eur(K.top10_precio_min)}) acumulan el ${num(K.top10_sse)} % del error al cuadrado. Por eso el R² en euros es más bajo que en escala logarítmica, que pesa igual un error relativo en un piso que en una villa.`;
+$("g-r2").innerHTML = [[num(K.r2_log, 3), "R² en escala logarítmica"], [num(K.r2, 3), "R² en euros"]]
+  .map(([c, n]) => `<div class="mini"><div class="cifra">${c}</div><div class="nombre">${n}</div></div>`).join("");
+
+if (A && A.duan) {
+  const dd = A.duan, nombres = {"sin corrección": "Mediana (modelo final)", "Duan global": "Duan global", "Duan por grupo": "Duan por grupo"};
+  const mej = (k, mayor) => { const vs = dd.map(x => x[k]); return mayor ? Math.max(...vs) : Math.min(...vs); };
+  const celda = (x, k, f, mayor) => `<td${x[k] === mej(k, mayor) ? ' style="font-weight:700;color:var(--uoc)"' : ""}>${f(x[k])}</td>`;
+  $("tabla-duan").innerHTML = `<thead><tr><th>Predicción</th><th>R² euros</th><th>RMSE</th><th>MAE</th><th>MdAPE</th></tr></thead><tbody>${
+    dd.map(x => `<tr><td>${nombres[x.variante]}${x.variante === "sin corrección" ? '<span class="chip">actual</span>' : ""}</td>
+      ${celda(x, "r2", v => num(v, 3), true)}${celda(x, "rmse", eur)}${celda(x, "mae", eur)}${celda(x, "mdape", v => pct(v))}</tr>`).join("")}</tbody>`;
+} else if ($("tabla-duan")) $("tabla-duan").closest(".tarjeta").hidden = true;
+
+/* ---------- 05 Variables ---------- */
 const imp = D.importancia, top3 = imp.slice(0, 3).reduce((s, v) => s + v.valor, 0);
 $("clave-importancia").textContent = `La superficie es la variable que más pesa; las tres primeras suman el ${num(top3, 0)} % de la influencia total.`;
 barras($("g-importancia"), imp.map((v, i) => ({et: v.variable, v: v.valor, val: pct(v.valor), color: i < 3 ? C.uoc : C.azul,
@@ -595,7 +673,7 @@ $("clave-equip").textContent = `Una piscina eleva el precio predicho en torno a 
 barrasDobles($("g-equip"), eq.map(q => ({et: q.equipamiento, a: q.costa, b: q.interior, va: signo(q.costa), vb: signo(q.interior),
   tip: `<b>${q.equipamiento}</b><br>Costa: ${signo(q.costa)}<br>Interior: ${signo(q.interior)}`})), [C.azul, C.naranja], {min: -1});
 
-/* ---------- 05 Fiabilidad ---------- */
+/* ---------- 06 Fiabilidad ---------- */
 $("intro-fiabilidad").innerHTML = `Cada predicción va acompañada de un intervalo conformal. En prueba, el ${pct(K.cobertura80)} de los precios reales cae dentro del intervalo del 80 % y el ${pct(K.cobertura90)} dentro del 90 %: la calibración global se cumple. Por segmentos, el modelo funciona mejor en el centro del mercado.`;
 const qs = D.quintiles;
 $("clave-sesgo").textContent = `El modelo tiende al centro: sobreestima las viviendas más baratas (${signo(qs[0].sesgo)}) y subestima las más caras (${signo(qs.at(-1).sesgo)}).`;
@@ -631,7 +709,7 @@ const st = D.segmentos_tipo;
 $("g-err-tipo").innerHTML = [["Pisos y otros", st["Pisos y otros"]], ["Casas", st["Casas"]]].map(([n, v]) =>
   `<div class="mini"><div class="cifra">${pct(v)}</div><div class="nombre">error mediano · ${n.toLowerCase()}</div></div>`).join("");
 
-/* ---------- 06 Territorio ---------- */
+/* ---------- 07 Territorio ---------- */
 $("intro-territorio").innerHTML = `La muestra se reparte casi a partes iguales entre la costa (${num(D.n_costa)} viviendas a menos de 10 km del mar) y el interior (${num(D.n_interior)}). El modelo es el mismo, pero no mira lo mismo en cada zona.`;
 mancuernas($("g-territorio"), D.territorio.map(t => ({et: t.variable, a: t.costa, b: t.interior,
   val: `<span style="color:${t.costa > t.interior ? C.azul : C.naranja}">${signo(t.costa - t.interior)}</span><small>costa − interior</small>`,
@@ -673,7 +751,7 @@ const obs = new IntersectionObserver(es => es.forEach(e => {
   if (act) { const n = act.parentElement, izq = act.offsetLeft - n.offsetLeft;
     if (izq < n.scrollLeft || izq + act.offsetWidth > n.scrollLeft + n.clientWidth) n.scrollTo({left: izq - 16, behavior: "smooth"}); }
 }), {rootMargin: "-45% 0px -50% 0px"});
-["resumen", "datos", "modelos", "mejora", "variables", "fiabilidad", "territorio"].forEach(id => obs.observe($(id)));
+["resumen", "datos", "modelos", "mejora", "alternativas", "variables", "fiabilidad", "territorio"].forEach(id => obs.observe($(id)));
 </script>
 </body>
 </html>

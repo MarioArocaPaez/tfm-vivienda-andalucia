@@ -25,6 +25,7 @@ import warnings
 import joblib
 import numpy as np
 import pandas as pd
+from sklearn.metrics import r2_score
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from modelado import MODELOS_DIR, RESULTADOS, metricas  # noqa: E402
@@ -45,6 +46,72 @@ KM_COSTA = 10
 
 def r(x, d=1):
     return None if x is None or (isinstance(x, float) and np.isnan(x)) else round(float(x), d)
+
+
+def _leer(ruta):
+    """CSV de un experimento, o None si todavía no se ha ejecutado."""
+    return pd.read_csv(ruta, encoding="utf-8-sig") if os.path.exists(ruta) else None
+
+
+def alternativas():
+    """Alternativas evaluadas para mejorar el modelo (scripts experimento_*.py).
+
+    Para que sean comparables, cada alternativa se mide por el cambio del MAE en
+    validación cruzada frente a la referencia de su propio experimento (negativo =
+    menos error); el R² en escala logarítmica se añade cuando el experimento lo guarda.
+    Los experimentos que no se hayan ejecutado se omiten.
+    """
+    filas, notas = [], {}
+
+    def fila(familia, nombre, mae, ref, r2=None, r2_ref=None):
+        filas.append({"familia": familia, "nombre": nombre, "cambio": r((mae / ref - 1) * 100, 2),
+                      "mae": r(mae, 0), "mae_ref": r(ref, 0),
+                      "r2": None if r2 is None else r(r2, 4), "r2_ref": None if r2_ref is None else r(r2_ref, 4)})
+
+    v = _leer(os.path.join(AMPLIADO, "experimento_vecinos.csv"))
+    if v is not None:
+        v = v[~v["hiperparametros_reajustados"].astype(bool)].set_index("variante")
+        ref = v.loc["LightGBM ampliado (referencia)", "CV_MAE_eur"]
+        fila("Precio de las vecinas", "Precio por m² de las 5, 10 y 25 más cercanas", v.loc["+ precio de las vecinas", "CV_MAE_eur"], ref)
+        fila("Precio de las vecinas", "Solo vecinas del mismo tipo", v.loc["+ precio de las vecinas del mismo tipo", "CV_MAE_eur"], ref)
+
+    t = _leer(os.path.join(AMPLIADO, "experimento_tramos.csv"))
+    if t is not None:
+        t = t.set_index("variante")
+        ref, r2r = t.loc["referencia", "CV_MAE"], t.loc["referencia", "CV_R2_log"]
+        for var, nombre in [("suave 10/90", "Ponderado por probabilidad (10/90)"),
+                            ("suave 15/85", "Ponderado por probabilidad (15/85)"),
+                            ("duro 15/85", "Tramo más probable (15/85)")]:
+            fila("Modelos por tramo de precio", nombre, t.loc[var, "CV_MAE"], ref, t.loc[var, "CV_R2_log"], r2r)
+        o = t.loc["oráculo 15/85"]
+        notas["oraculo"] = {"r2": r(o["CV_R2_log"], 3), "r2_ref": r(r2r, 3),
+                            "r2_real": r(t.loc["suave 15/85", "CV_R2_log"], 3),
+                            "mae": r((o["CV_MAE"] / ref - 1) * 100)}
+
+    c = _leer(os.path.join(AMPLIADO, "experimento_clusters.csv"))
+    if c is not None:
+        c = c.set_index("variante")
+        ref, r2r = c.loc["referencia", "CV_MAE"], c.loc["referencia", "CV_R2_log"]
+        for var, nombre in [("clúster k=20", "Número de clúster (k = 20)"), ("clúster k=5", "Número de clúster (k = 5)"),
+                            ("distancias k=5", "Distancias a los centros (k = 5)")]:
+            fila("Clústeres de viviendas", nombre, c.loc[var, "CV_MAE"], ref, c.loc[var, "CV_R2_log"], r2r)
+
+    x = _leer(os.path.join(AMPLIADO, "experimento_texto.csv"))
+    if x is not None:
+        x = x.set_index("variante")
+        ref, r2r = x.loc["e5-small", "CV_MAE_eur"], x.loc["e5-small", "CV_R2_log"]
+        for var, nombre in [("e5-base", "e5-base (768 dimensiones)"), ("e5-large", "e5-large (1024 dimensiones)")]:
+            if var in x.index:
+                fila("Modelo de texto más grande", nombre, x.loc[var, "CV_MAE_eur"], ref, x.loc[var, "CV_R2_log"], r2r)
+
+    d = _leer(os.path.join(DIR_FINAL, "experimento_duan.csv"))
+    duan = None
+    if d is not None:
+        d = d.set_index("variante")
+        duan = [{"variante": k, "r2": r(d.loc[k, "prueba_R2_eur"], 3), "rmse": r(d.loc[k, "prueba_RMSE_eur"], 0),
+                 "mae": r(d.loc[k, "prueba_MAE_eur"], 0), "mdape": r(d.loc[k, "prueba_MdAPE_pct"])}
+                for k in ("sin corrección", "Duan global", "Duan por grupo")]
+    return {"filas": filas, "duan": duan, **notas}
 
 
 def datos_panel():
@@ -73,7 +140,14 @@ def datos_panel():
         "mejora_mae_base": r((1 - final["MAE_eur"] / base.loc["lightgbm", "test_MAE_eur"]) * 100),
         "mdape_lineal": r(base.loc["lineal", "test_MdAPE_pct"]),
         "precio_mediano": r(datos.precio_eur.median(), 0),
+        "r2_log": r(r2_score(y, p), 3),
     }
+    # Peso de las 10 viviendas con más error en el error cuadrático total (por qué el R² en euros es menor)
+    e2 = np.sort((prueba.pred_final - prueba.precio_eur).values ** 2)[::-1]
+    kpis["top10_sse"] = r(e2[:10].sum() / e2.sum() * 100, 0)
+    kpis["top10_pct"] = r(10 / len(prueba) * 100)
+    orden = np.argsort(-(prueba.pred_final - prueba.precio_eur).values ** 2)[:10]
+    kpis["top10_precio_min"] = r(prueba.precio_eur.values[orden].min(), 0)
 
     # --- Embudo de datos ---
     embudo = [{"etapa": "Anuncios extraídos", "n": int(limpieza.restantes.iloc[0])},
@@ -156,7 +230,7 @@ def datos_panel():
             "segmentos_tipo": {"Pisos y otros": r(seg_tipo["piso_otros"]), "Casas": r(seg_tipo["casa"])},
             "quintiles": quintiles, "anchura": anchura, "importancia": importancia,
             "territorio": territorio, "equipamiento": equip, "n_prueba": int(len(prueba)),
-            "n_costa": int(costa.sum()), "n_interior": int((~costa).sum())}
+            "n_costa": int(costa.sum()), "n_interior": int((~costa).sum()), "alternativas": alternativas()}
 
 
 PLANTILLA = r'''<!DOCTYPE html>
@@ -288,6 +362,9 @@ h2{font-size:clamp(24px,2.6vw,32px);margin:0;letter-spacing:-.01em;line-height:1
 .minis{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
 .mini{background:var(--fondo);padding:12px 14px;border-left:3px solid var(--cian)}
 .mini .cifra{font-size:clamp(20px,1.8vw,24px);font-weight:700;color:var(--uoc);white-space:nowrap}
+.minis-col{grid-template-columns:1fr}
+.mini.tenue{border-left-color:var(--gris)}
+.mini.hueco{background:#fff;border:1px dashed var(--gris);border-left:3px dashed var(--gris)}
 .mini .nombre{font-size:14px;color:var(--suave)}
 .reparto{display:flex;height:32px;overflow:hidden;gap:2px;margin:6px 0 8px}
 .reparto div{display:flex;align-items:center;justify-content:center;color:#fff;font-size:14px;font-weight:700}
@@ -385,6 +462,10 @@ footer a{color:#fff}
   .cta-mapa .boton{margin-right:0}
   .cta-mapa div{padding-right:40px}
   footer .columnas{grid-template-columns:1fr}
+  #tabla-duan{font-size:13px}
+  #tabla-duan th,#tabla-duan td{padding:8px 4px}
+  #tabla-duan .chip{display:none}
+  #tabla-duan td:first-child{white-space:normal}
 }
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
 </style>
@@ -398,6 +479,7 @@ footer a{color:#fff}
     <a class="sec" href="#datos">Datos</a>
     <a class="sec" href="#modelos">Modelos</a>
     <a class="sec" href="#mejora">Mejora</a>
+    <a class="sec" href="#alternativas">Alternativas</a>
     <a class="sec" href="#variables">Variables</a>
     <a class="sec" href="#fiabilidad">Fiabilidad</a>
     <a class="sec" href="#territorio">Territorio</a>
@@ -492,8 +574,40 @@ footer a{color:#fff}
     </div>
   </section>
 
+  <section id="alternativas">
+    <div class="cabecera-seccion"><span class="num">04</span><h2>Alternativas evaluadas</h2></div>
+    <p class="intro" id="intro-alt"></p>
+    <div class="rejilla">
+      <div class="tarjeta c7">
+        <h3>Cambio del error con cada alternativa</h3>
+        <p class="clave" id="clave-alt"></p>
+        <div class="leyenda"><span><i style="background:var(--azul)"></i>Menos error</span><span><i style="background:var(--naranja)"></i>Más error</span></div>
+        <div id="g-alt"></div>
+        <div class="pie">Cambio del MAE en validación cruzada frente a la referencia de cada experimento: el LightGBM ampliado o, para el modelo de texto, el modelo final con e5-small. Negativo = menos error.</div>
+      </div>
+      <div class="tarjeta c5">
+        <h3>El límite está en los datos</h3>
+        <p class="clave" id="clave-oraculo"></p>
+        <div class="minis minis-col" id="g-oraculo"></div>
+        <div class="pie">R² en escala logarítmica, validación cruzada. El tramo real no se puede conocer al predecir: es una cota teórica, no un modelo utilizable.</div>
+      </div>
+      <div class="tarjeta c6">
+        <h3>Dos formas de medir el R²</h3>
+        <p class="clave" id="clave-r2"></p>
+        <div class="minis" id="g-r2"></div>
+        <div class="pie">Conjunto de prueba. El R² en euros se basa en el error al cuadrado, por lo que lo dominan las viviendas más caras.</div>
+      </div>
+      <div class="tarjeta c6">
+        <h3>Corrección de Duan al volver a euros</h3>
+        <p class="clave">El modelo predice el logaritmo del precio y, al deshacerlo, estima la mediana. La corrección de Duan estima la media: mejora el R² y el RMSE a costa de algo de MAE y MdAPE.</p>
+        <div style="overflow-x:auto"><table id="tabla-duan"></table></div>
+        <div class="pie">Conjunto de prueba. Factores estimados con los residuos fuera de muestra del entrenamiento. El modelo mantiene la mediana como predicción principal.</div>
+      </div>
+    </div>
+  </section>
+
   <section id="variables">
-    <div class="cabecera-seccion"><span class="num">04</span><h2>Qué mira el modelo</h2></div>
+    <div class="cabecera-seccion"><span class="num">05</span><h2>Qué mira el modelo</h2></div>
     <p class="intro">Importancia de las variables según los valores SHAP del modelo final: cuánto mueve, en promedio, cada variable la predicción de una vivienda.</p>
     <div class="rejilla">
       <div class="tarjeta c7">
@@ -513,7 +627,7 @@ footer a{color:#fff}
   </section>
 
   <section id="fiabilidad">
-    <div class="cabecera-seccion"><span class="num">05</span><h2>¿Cuánto fiarse de una predicción?</h2></div>
+    <div class="cabecera-seccion"><span class="num">06</span><h2>¿Cuánto fiarse de una predicción?</h2></div>
     <p class="intro" id="intro-fiabilidad"></p>
     <div class="rejilla">
       <div class="tarjeta c6">
@@ -546,7 +660,7 @@ footer a{color:#fff}
   </section>
 
   <section id="territorio">
-    <div class="cabecera-seccion"><span class="num">06</span><h2>Costa e interior</h2></div>
+    <div class="cabecera-seccion"><span class="num">07</span><h2>Costa e interior</h2></div>
     <p class="intro" id="intro-territorio"></p>
     <div class="rejilla">
       <div class="tarjeta c12">
@@ -612,7 +726,7 @@ function barras(el, filas, op = {}) {
   const min = op.min ?? 0, max = op.max ?? Math.max(...filas.map(f => f.v + (f.err || 0))) * 1.02;
   const x = v => (v - min) / (max - min) * 100;
   const z = x(0);
-  let h = `<div class="barras">`;
+  let h = `<div class="barras ${op.apilar ? "apilar" : ""}">`;
   for (const f of filas) {
     const a = Math.min(x(f.v), z), b = Math.max(x(f.v), z);
     h += `<div class="fila" data-tip="${esc(f.tip || "")}">
@@ -680,7 +794,7 @@ const lin = D.modelos.find(m => m.modelo === "Regresión lineal");
 const kpis = [
   {n: "Error mediano", c: num(K.mdape, 1) + "<small>%</small>", t: `MdAPE en prueba · regresión lineal: <b>${pct(K.mdape_lineal)}</b>`, d: 1},
   {n: "MAE", c: num(K.mae) + "<small>€</small>", t: `error absoluto medio, sobre un precio mediano de ${eur(K.precio_mediano)}`, d: 1},
-  {n: "R²", c: num(K.r2, 3), t: `El modelo explica el ${num(K.r2 * 100, 0)} % de la variación del precio`, d: 1},
+  {n: "R²", c: num(K.r2_log, 3), t: `en escala logarítmica · en euros: <b>${num(K.r2, 3)}</b>`, d: 1},
   {n: "Aciertos ±20 %", c: num(K.dentro20, 1) + "<small>%</small>", t: "de las predicciones a menos de un 20 % del precio real"},
   {n: "Cobertura 80 %", c: num(K.cobertura80, 1) + "<small>%</small>", t: `del precio real dentro del intervalo · al 90 %: <b>${pct(K.cobertura90)}</b>`},
   {n: "Mejora del MAE", c: "−" + num(K.mejora_mae_base, 1) + "<small>%</small>", t: "frente al LightGBM con las variables iniciales"},
@@ -719,18 +833,18 @@ barras($("g-modelos"), mods.map(m => ({et: m.modelo, v: m.cv_mae, err: m.cv_mae_
   color: m === mejor ? C.uoc : C.gris,
   tip: `<b>${m.modelo}</b><br>MAE en validación cruzada: ${eur(m.cv_mae)}<br>Desviación entre particiones: ± ${eur(m.cv_mae_desv)}`})),
   {tabla: tablaDatos(["Modelo", "MAE CV", "Desv."], mods.map(m => [m.modelo, eur(m.cv_mae), eur(m.cv_mae_desv)]))});
-$("tabla-modelos").innerHTML = `<thead><tr><th>Modelo</th><th>MdAPE</th><th>R²</th></tr></thead><tbody>${
+$("tabla-modelos").innerHTML = `<thead><tr><th>Modelo</th><th>MdAPE</th><th>R² euros</th></tr></thead><tbody>${
   mods.map(m => `<tr class="${m === mejor ? "elegido" : ""}"><td>${m.modelo}${m === mejor ? '<span class="chip">elegido</span>' : ""}</td>
   <td>${pct(m.test_mdape)}</td><td>${num(m.test_r2, 3)}</td></tr>`).join("")}</tbody>`;
 
 /* ---------- 03 Mejora ---------- */
 const ev = D.evolucion, e1 = ev[0], eF = ev.at(-1);
-$("clave-evolucion").textContent = `El MAE en prueba baja de ${eur(e1.test_mae)} a ${eur(eF.test_mae)} y el R² sube de ${num(e1.test_r2, 3)} a ${num(eF.test_r2, 3)}.`;
+$("clave-evolucion").textContent = `El MAE en prueba baja de ${eur(e1.test_mae)} a ${eur(eF.test_mae)} y el R² en euros sube de ${num(e1.test_r2, 3)} a ${num(eF.test_r2, 3)}.`;
 $("g-pasos").innerHTML = ev.map((e, i) => `<div class="paso ${i === ev.length - 1 ? "final" : ""}"><div class="f">${i + 1}. ${e.fase}</div>
-  <div class="m"><span>MdAPE</span><b>${pct(e.test_mdape)}</b></div><div class="m"><span>R²</span><b>${num(e.test_r2, 3)}</b></div></div>`).join("");
+  <div class="m"><span>MdAPE</span><b>${pct(e.test_mdape)}</b></div><div class="m"><span>R² euros</span><b>${num(e.test_r2, 3)}</b></div></div>`).join("");
 barrasDobles($("g-evolucion"), ev.map((e, i) => ({et: `${i + 1}. ${e.fase}`, a: e.cv_mae, b: e.test_mae,
   va: eur(e.cv_mae), vb: eur(e.test_mae),
-  tip: `<b>${e.fase}</b><br>MAE validación cruzada: ${eur(e.cv_mae)}<br>MAE prueba: ${eur(e.test_mae)}<br>MdAPE prueba: ${pct(e.test_mdape)} · R²: ${num(e.test_r2, 3)}`})),
+  tip: `<b>${e.fase}</b><br>MAE validación cruzada: ${eur(e.cv_mae)}<br>MAE prueba: ${eur(e.test_mae)}<br>MdAPE prueba: ${pct(e.test_mdape)} · R² euros: ${num(e.test_r2, 3)}`})),
   [C.gris, C.azul], {tabla: tablaDatos(["Fase", "MAE CV", "MAE prueba", "MdAPE", "R²"],
     ev.map(e => [e.fase, eur(e.cv_mae), eur(e.test_mae), pct(e.test_mdape), num(e.test_r2, 3)]))});
 
@@ -745,7 +859,45 @@ $("g-ablacion-minis").innerHTML = [[eur(e1.cv_mae), "MAE en validación cruzada 
   [eur(ev[1].cv_mae), "MAE con geografía, texto y renta"]].map(([c, n]) =>
   `<div class="mini"><div class="cifra">${c}</div><div class="nombre">${n}</div></div>`).join("");
 
-/* ---------- 04 Variables ---------- */
+/* ---------- 04 Alternativas evaluadas ---------- */
+const A = D.alternativas;
+if (A && A.filas.length) {
+  const fams = [...new Set(A.filas.map(f => f.familia))];
+  const mejor = Math.min(...A.filas.map(f => f.cambio)), peor = Math.max(...A.filas.map(f => f.cambio));
+  $("intro-alt").innerHTML = `Además del modelo final se probaron ${fams.length} familias de alternativas para reducir el error, en especial en los precios extremos. Todas se evaluaron con la misma validación cruzada; ninguna mejora de forma consistente, así que el modelo final no cambia.`;
+  $("clave-alt").textContent = `Todas quedan entre un ${signo(mejor, 1)} y un ${signo(peor, 1)} de MAE: diferencias dentro del ruido de la validación cruzada o claramente peores.`;
+  const lim = Math.ceil(Math.max(...A.filas.map(f => Math.abs(f.cambio))) * 2) / 2 + .5;
+  barras($("g-alt"), A.filas.map(f => ({et: f.nombre, sub: f.familia, v: f.cambio, val: signo(f.cambio, 2),
+    color: f.cambio < 0 ? C.azul : C.naranja,
+    tip: `<b>${f.familia}</b><br>${f.nombre}<br>MAE: ${eur(f.mae_ref)} → ${eur(f.mae)}`
+      + (f.r2 != null ? `<br>R² log: ${num(f.r2_ref, 4)} → ${num(f.r2, 4)}` : "")})), {min: -lim, max: lim, apilar: true,
+    tabla: tablaDatos(["Familia", "Alternativa", "MAE ref.", "MAE", "Cambio", "R² log"],
+      A.filas.map(f => [f.familia, f.nombre, eur(f.mae_ref), eur(f.mae), signo(f.cambio, 2), f.r2 != null ? num(f.r2, 4) : "—"]))});
+} else document.getElementById("alternativas").hidden = true;
+
+if (A && A.oraculo) {
+  const o = A.oraculo;
+  $("clave-oraculo").textContent = `Con un modelo por tramo de precio, si se supiera de antemano si la vivienda es barata, media o cara, el error bajaría un ${num(-o.mae, 0)} %. Pero ese tramo hay que predecirlo, y el clasificador no reconoce bien las viviendas extremas: falta información en el anuncio para distinguir, por ejemplo, una vivienda de lujo.`;
+  $("g-oraculo").innerHTML = [[num(o.r2_ref, 3), "un único LightGBM para todas las viviendas", ""],
+    [num(o.r2_real, 3), "un LightGBM por tramo, con el tramo predicho", "tenue"],
+    [num(o.r2, 3), "con el tramo real conocido (cota teórica)", "hueco"]]
+    .map(([c, n, cl]) => `<div class="mini ${cl}"><div class="cifra">${c}</div><div class="nombre">${n}</div></div>`).join("");
+} else if ($("g-oraculo")) $("g-oraculo").closest(".tarjeta").hidden = true;
+
+$("clave-r2").innerHTML = `Las ${num(10)} viviendas con más error (el ${pct(K.top10_pct)} de la prueba, ninguna por debajo de ${eur(K.top10_precio_min)}) acumulan el ${num(K.top10_sse)} % del error al cuadrado. Por eso el R² en euros es más bajo que en escala logarítmica, que pesa igual un error relativo en un piso que en una villa.`;
+$("g-r2").innerHTML = [[num(K.r2_log, 3), "R² en escala logarítmica"], [num(K.r2, 3), "R² en euros"]]
+  .map(([c, n]) => `<div class="mini"><div class="cifra">${c}</div><div class="nombre">${n}</div></div>`).join("");
+
+if (A && A.duan) {
+  const dd = A.duan, nombres = {"sin corrección": "Mediana (modelo final)", "Duan global": "Duan global", "Duan por grupo": "Duan por grupo"};
+  const mej = (k, mayor) => { const vs = dd.map(x => x[k]); return mayor ? Math.max(...vs) : Math.min(...vs); };
+  const celda = (x, k, f, mayor) => `<td${x[k] === mej(k, mayor) ? ' style="font-weight:700;color:var(--uoc)"' : ""}>${f(x[k])}</td>`;
+  $("tabla-duan").innerHTML = `<thead><tr><th>Predicción</th><th>R² euros</th><th>RMSE</th><th>MAE</th><th>MdAPE</th></tr></thead><tbody>${
+    dd.map(x => `<tr><td>${nombres[x.variante]}${x.variante === "sin corrección" ? '<span class="chip">actual</span>' : ""}</td>
+      ${celda(x, "r2", v => num(v, 3), true)}${celda(x, "rmse", eur)}${celda(x, "mae", eur)}${celda(x, "mdape", v => pct(v))}</tr>`).join("")}</tbody>`;
+} else if ($("tabla-duan")) $("tabla-duan").closest(".tarjeta").hidden = true;
+
+/* ---------- 05 Variables ---------- */
 const imp = D.importancia, top3 = imp.slice(0, 3).reduce((s, v) => s + v.valor, 0);
 $("clave-importancia").textContent = `La superficie es la variable que más pesa; las tres primeras suman el ${num(top3, 0)} % de la influencia total.`;
 barras($("g-importancia"), imp.map((v, i) => ({et: v.variable, v: v.valor, val: pct(v.valor), color: i < 3 ? C.uoc : C.azul,
@@ -756,7 +908,7 @@ $("clave-equip").textContent = `Una piscina eleva el precio predicho en torno a 
 barrasDobles($("g-equip"), eq.map(q => ({et: q.equipamiento, a: q.costa, b: q.interior, va: signo(q.costa), vb: signo(q.interior),
   tip: `<b>${q.equipamiento}</b><br>Costa: ${signo(q.costa)}<br>Interior: ${signo(q.interior)}`})), [C.azul, C.naranja], {min: -1});
 
-/* ---------- 05 Fiabilidad ---------- */
+/* ---------- 06 Fiabilidad ---------- */
 $("intro-fiabilidad").innerHTML = `Cada predicción va acompañada de un intervalo conformal. En prueba, el ${pct(K.cobertura80)} de los precios reales cae dentro del intervalo del 80 % y el ${pct(K.cobertura90)} dentro del 90 %: la calibración global se cumple. Por segmentos, el modelo funciona mejor en el centro del mercado.`;
 const qs = D.quintiles;
 $("clave-sesgo").textContent = `El modelo tiende al centro: sobreestima las viviendas más baratas (${signo(qs[0].sesgo)}) y subestima las más caras (${signo(qs.at(-1).sesgo)}).`;
@@ -792,7 +944,7 @@ const st = D.segmentos_tipo;
 $("g-err-tipo").innerHTML = [["Pisos y otros", st["Pisos y otros"]], ["Casas", st["Casas"]]].map(([n, v]) =>
   `<div class="mini"><div class="cifra">${pct(v)}</div><div class="nombre">error mediano · ${n.toLowerCase()}</div></div>`).join("");
 
-/* ---------- 06 Territorio ---------- */
+/* ---------- 07 Territorio ---------- */
 $("intro-territorio").innerHTML = `La muestra se reparte casi a partes iguales entre la costa (${num(D.n_costa)} viviendas a menos de 10 km del mar) y el interior (${num(D.n_interior)}). El modelo es el mismo, pero no mira lo mismo en cada zona.`;
 mancuernas($("g-territorio"), D.territorio.map(t => ({et: t.variable, a: t.costa, b: t.interior,
   val: `<span style="color:${t.costa > t.interior ? C.azul : C.naranja}">${signo(t.costa - t.interior)}</span><small>costa − interior</small>`,
@@ -834,7 +986,7 @@ const obs = new IntersectionObserver(es => es.forEach(e => {
   if (act) { const n = act.parentElement, izq = act.offsetLeft - n.offsetLeft;
     if (izq < n.scrollLeft || izq + act.offsetWidth > n.scrollLeft + n.clientWidth) n.scrollTo({left: izq - 16, behavior: "smooth"}); }
 }), {rootMargin: "-45% 0px -50% 0px"});
-["resumen", "datos", "modelos", "mejora", "variables", "fiabilidad", "territorio"].forEach(id => obs.observe($(id)));
+["resumen", "datos", "modelos", "mejora", "alternativas", "variables", "fiabilidad", "territorio"].forEach(id => obs.observe($(id)));
 </script>
 </body>
 </html>
