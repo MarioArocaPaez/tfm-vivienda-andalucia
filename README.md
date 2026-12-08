@@ -296,6 +296,32 @@ python src/embeddings_texto.py --modelo large   # embeddings con e5-large (~45-9
 python src/experimento_texto.py                 # compara los que existan (~2 min)
 ```
 
+Ni e5-base ni e5-large mejoran de forma consistente (R² logarítmico en validación cruzada 0,8675, 0,8681 y 0,8682; en prueba 0,870 con los tres), así que se mantiene e5-small, mucho más ligero.
+
+### Experimento: corrección de Duan al volver a euros
+
+El modelo predice log(precio) y exp() devuelve la mediana del precio, no su media. `src/experimento_duan.py` aplica la corrección de Duan (*smearing*): multiplica las predicciones por la media de exp(residuo), estimada con los residuos fuera de muestra, de forma global o por grupo (casas y pisos y otros). No reentrena nada.
+
+| Prueba | R² euros | RMSE | MAE | MdAPE |
+|---|---|---|---|---|
+| Sin corrección (mediana) | 0,780 | 165.888 € | 73.322 € | 15,1 % |
+| Duan global (×1,041) | 0,788 | 162.643 € | 73.804 € | 15,5 % |
+| Duan por grupo (casas ×1,059, pisos ×1,029) | 0,791 | 161.693 € | 73.730 € | 15,8 % |
+
+Como es de esperar, al estimar la media mejoran las métricas cuadráticas y empeoran algo las absolutas. El modelo final mantiene la mediana como predicción puntual (coherente con el MAE, el MdAPE y los intervalos por cuantiles), y la corrección de Duan se documenta como la estimación adecuada cuando interesa el precio medio o el R² en euros.
+
+```bash
+python src/experimento_duan.py   # segundos
+```
+
+### Experimento descartado: clústeres de viviendas como variable
+
+`src/experimento_clusters.py` agrupa las viviendas con k-medias (5, 10 y 20 clústeres, ajustados dentro de cada partición) y añade al LightGBM ampliado el número de clúster o las distancias a los centros. No mejora (R² logarítmico en validación cruzada 0,863 frente a 0,854–0,864): los árboles ya separan por sí mismos los grupos de viviendas.
+
+```bash
+python src/experimento_clusters.py   # ~2 min
+```
+
 ### Redes neuronales
 
 `src/redes_neuronales.py` evalúa dos usos de redes neuronales sobre el mejor modelo ampliado:
@@ -447,6 +473,8 @@ tfm-vivienda-andalucia/
 │   ├── experimento_vecinos.py        experimento descartado: precio de las viviendas cercanas
 │   ├── experimento_tramos.py         experimento descartado: modelos por tramo de precio
 │   ├── experimento_texto.py          experimento: modelos de lenguaje más grandes para el texto
+│   ├── experimento_duan.py           experimento: corrección de Duan al volver a euros
+│   ├── experimento_clusters.py       experimento descartado: clústeres de viviendas como variable
 │   ├── modelo_final.py               modelo final e intervalos de predicción
 │   ├── predecir.py                   predicción de nuevas viviendas con el modelo final
 │   ├── mapa_predicciones.py          mapa interactivo de precio real frente a predicho
