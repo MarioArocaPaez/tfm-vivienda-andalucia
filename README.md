@@ -278,6 +278,14 @@ python src/experimento_vecinos.py              # ~1 min
 python src/experimento_vecinos.py --reajustar  # incluye el reajuste con Optuna (~8 min)
 ```
 
+### Experimento descartado: modelos por tramo de precio
+
+`src/experimento_tramos.py` prueba a separar las viviendas en baratas, medias y caras (fronteras en los percentiles 10/90, 15/85 y 20/80): un clasificador asigna el tramo y un LightGBM entrenado solo con ese tramo predice el precio, eligiendo el tramo más probable o ponderando los tres regresores por su probabilidad. No mejora al LightGBM ampliado entrenado con todas las viviendas (R² logarítmico en validación cruzada 0,863 frente a 0,851–0,857). Con el tramo real conocido de antemano (oráculo, no utilizable) el R² logarítmico subiría a 0,90, pero el clasificador solo reconoce entre el 61 % y el 77 % de las viviendas de los tramos extremos: el límite está en la información de las variables para distinguir una vivienda de lujo, no en la forma del modelo.
+
+```bash
+python src/experimento_tramos.py   # ~4 min
+```
+
 ### Redes neuronales
 
 `src/redes_neuronales.py` evalúa dos usos de redes neuronales sobre el mejor modelo ampliado:
@@ -427,6 +435,7 @@ tfm-vivienda-andalucia/
 │   ├── embeddings_texto.py           representación del texto con un modelo de lenguaje
 │   ├── redes_neuronales.py           MLP y corrección por texto
 │   ├── experimento_vecinos.py        experimento descartado: precio de las viviendas cercanas
+│   ├── experimento_tramos.py         experimento descartado: modelos por tramo de precio
 │   ├── modelo_final.py               modelo final e intervalos de predicción
 │   ├── predecir.py                   predicción de nuevas viviendas con el modelo final
 │   ├── mapa_predicciones.py          mapa interactivo de precio real frente a predicho
