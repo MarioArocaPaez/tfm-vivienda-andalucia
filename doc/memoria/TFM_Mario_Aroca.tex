@@ -978,7 +978,7 @@ R^2 &= 1 - \frac{\sum_{i}(y_i - \hat{y}_i)^2}{\sum_{i}(y_i - \bar{y})^2} & &
 
 Cada métrica aporta una visión diferente, y por eso se presentan juntas. El MAE (error absoluto medio) es la más fácil de interpretar, ya que indica en cuántos euros se equivoca el modelo de media. El RMSE penaliza más los errores grandes, y el $R^2$ indica qué proporción de la variabilidad del precio explica el modelo. El problema de estas tres métricas es que, en un mercado con viviendas de 50.000 € y de varios millones, están muy influidas por las viviendas más caras, donde un error relativo moderado supone cientos de miles de euros. Por eso se acompañan de dos métricas relativas, que pesan igual a todas las viviendas: el MAPE (error porcentual medio) y el MdAPE (error porcentual mediano). Esta última es especialmente útil porque no se ve afectada por unos pocos casos extremos y responde a una pregunta muy intuitiva: para la vivienda típica, ¿en qué porcentaje se equivoca el modelo?
 
-Para pasar las predicciones a euros se aplicó la exponencial a la predicción en escala logarítmica. Conviene precisar que esta operación no estima el precio medio esperado, sino el precio mediano para unas características dadas. Existe una corrección conocida, la de Duan \cite{duan1983smearing}, que permite estimar la media multiplicando por un factor calculado a partir de los residuos. Se probó, pero aunque mejoraba ligeramente el $R^2$ en euros, empeoraba el MAE y el MdAPE, por lo que se mantuvo la predicción de la mediana. Para el uso que se le quiere dar al modelo, orientar sobre el precio de una vivienda concreta, el valor mediano es además una referencia más razonable.
+Para pasar las predicciones a euros se aplicó la exponencial a la predicción en escala logarítmica. Conviene precisar que esta operación no estima el precio medio esperado, sino el precio mediano para unas características dadas. Existe una corrección conocida, la de Duan \cite{duan1983smearing}, que permite estimar la media multiplicando por un factor calculado a partir de los residuos. Su efecto se analiza en la Sección~\ref{subsec:res_duan}: mejora el $R^2$ y el RMSE en euros, pero empeora el MAE y el MdAPE, por lo que se mantuvo la predicción de la mediana. Para el uso que se le quiere dar al modelo, orientar sobre el precio de una vivienda concreta, el valor mediano es además una referencia más razonable.
 
 \subsection{Validación cruzada y conjunto de prueba}\label{subsec:validacion}
 
@@ -1077,8 +1077,6 @@ El segundo grupo son \textbf{variables geográficas}: la distancia de cada vivie
 
 Con las nuevas variables se repitió el proceso completo de ajuste de hiperparámetros para todos los modelos. Además, para saber qué aportaba cada grupo, se realizó un estudio de ablación: con los hiperparámetros del mejor modelo ampliado fijos, se evaluó el modelo añadiendo cada grupo por separado a las variables iniciales y, al revés, quitando cada grupo del modelo con todas las variables. La segunda comparación mide la aportación marginal de cada grupo, es decir, lo que se pierde si se elimina teniendo ya los demás, y permite detectar grupos que parecen útiles por sí solos pero que no añaden nada nuevo.
 
-Además de estos tres grupos, se probó un cuarto, centrado en la ubicación, que finalmente no se incorporó al modelo: el precio de las viviendas cercanas. Es la misma lógica que sigue un tasador cuando busca viviendas comparables en la zona. Para cada vivienda se calculó la mediana del logaritmo del precio por metro cuadrado de sus 5, 10 y 25 vecinas más cercanas, una media ponderada por la distancia y la distancia a la vecina más lejana de cada grupo, como medida de la densidad de oferta. También se probó una variante que solo tiene en cuenta vecinas del mismo tipo, casas o pisos, ya que su precio por metro cuadrado es muy distinto. Como estas variables se construyen con el precio de otras viviendas, hay que calcularlas con cuidado para no filtrar información: dentro de cada pliegue de la validación cruzada, las viviendas de validación solo buscan vecinas entre las de entrenamiento, y cada vivienda de entrenamiento se excluye a sí misma de sus vecinas. Su aportación se evaluó con los hiperparámetros del modelo ampliado y, además, volviendo a ajustarlos con Optuna.
-
 \subsection{Corrección del error con un modelo de lenguaje}\label{subsec:embeddings}
 
 Los indicadores de texto solo recogen las expresiones que se buscan de forma explícita, y una descripción contiene mucha más información: la calidad de los materiales, el estado real de la vivienda o el tono del anuncio. Para aprovecharla se utilizó un modelo de lenguaje preentrenado, \texttt{multilingual-e5-small} \cite{wang2024multilingual}, que convierte cada texto en un vector de 384 números, conocido como \textit{embedding}. Estos vectores tienen la propiedad de que textos con un significado parecido quedan cerca entre sí aunque no compartan palabras. Por ejemplo, «reformado con calidades de lujo» y «reforma integral de alta gama» tendrían vectores próximos. Se eligió un modelo multilingüe porque los anuncios están escritos en español, y los modelos más extendidos se han entrenado sobre todo con textos en inglés; además, se optó por un modelo de tamaño reducido para que pudiera ejecutarse en un ordenador personal sin tarjeta gráfica. Los vectores se calcularon una sola vez para todos los anuncios y se guardaron, de modo que no es necesario volver a cargar el modelo de lenguaje cada vez que se entrena el modelo de precios.
@@ -1123,6 +1121,16 @@ Un detalle importante de este diseño es con qué errores se entrena la regresi�
 Por último, se probó un perceptrón multicapa (MLP) \cite{goodfellow2016deep}, una red neuronal sencilla, con las mismas variables tabulares que el modelo ampliado. Aunque en datos tabulares los modelos basados en árboles suelen ser superiores, las redes neuronales aprenden de forma diferente y podrían cometer errores distintos, lo que haría útil combinarlas. La red tiene tres capas ocultas de 256, 128 y 64 neuronas, una regularización relativamente fuerte y una parada temprana que detiene el entrenamiento cuando deja de mejorar en una parte reservada de los datos. Las redes neuronales son mucho más sensibles a la escala de los datos que los árboles, por lo que fue necesario preparar las variables: se aplicó el logaritmo a las más asimétricas, se imputaron los ausentes y se estandarizaron todas las variables. Durante las pruebas se comprobó que también era necesario estandarizar la variable objetivo, ya que sin este paso la red no llegaba a un resultado útil. Como el resultado de una red depende de la inicialización aleatoria de sus pesos, la predicción final es la media de tres redes entrenadas con semillas diferentes.
 
 La red se evaluó de dos formas: sola, comparándola con el modelo tabular, y combinada con él mediante una media ponderada de sus predicciones. El peso de la red en esa combinación se eligió entre 0 y 0,5 utilizando las predicciones fuera de muestra del conjunto de entrenamiento. Si la red no aporta información nueva, el peso óptimo será cercano a cero.
+
+\subsection{Otras alternativas evaluadas}\label{subsec:alternativas}
+
+Por último, se evaluaron otras cuatro alternativas, dirigidas sobre todo al error en los extremos de precio, que no se incorporaron al modelo final. Todas se compararon con el modelo del que partían, con la misma validación cruzada y el mismo conjunto de prueba.
+
+La primera añade el \textbf{precio de las viviendas cercanas}, la misma lógica que sigue un tasador al buscar comparables: la mediana del logaritmo del precio por metro cuadrado de las 5, 10 y 25 vecinas más cercanas, una media ponderada por la distancia y la distancia a la vecina más lejana de cada grupo. También se probó con vecinas del mismo tipo de vivienda. Para no filtrar información, dentro de cada pliegue las viviendas de validación solo buscan vecinas entre las de entrenamiento, y cada vivienda de entrenamiento se excluye a sí misma.
+
+La segunda consiste en \textbf{modelos por tramo de precio}. Un clasificador LightGBM asigna cada vivienda a un tramo, barata, media o cara, con fronteras en los percentiles 10/90, 15/85 y 20/80 del precio de entrenamiento, y un LightGBM entrenado solo con las viviendas de ese tramo predice su precio. Se probó a utilizar el regresor del tramo más probable y a ponderar los tres por la probabilidad de cada tramo. Como cota teórica, se evaluó también el resultado si se conociera el tramo real de cada vivienda, algo imposible en la práctica.
+
+La tercera agrupa las viviendas en \textbf{clústeres} mediante $k$-medias, con 5, 10 y 20 grupos calculados a partir de todas las variables, y añade al modelo el grupo de cada vivienda o su distancia a cada centro. La cuarta repite la corrección por texto con \textbf{modelos de lenguaje más grandes}, \texttt{multilingual-e5-base} y \texttt{multilingual-e5-large}, de 768 y 1.024 dimensiones.
 
 \subsection{Modelo final}\label{subsec:modelo_final}
 
@@ -1288,7 +1296,7 @@ La parte derecha de la figura muestra algo que a primera vista puede sorprender:
 
 \section{Resultados de la ampliación del modelo}\label{sec:res_ampliacion}
 
-En esta sección se presentan los resultados de las mejoras descritas en la Sección~\ref{sec:ampliacion}: las nuevas variables de texto, geografía y renta, la corrección del error con un modelo de lenguaje y la red neuronal.
+En esta sección se presentan los resultados de las mejoras descritas en la Sección~\ref{sec:ampliacion}: las nuevas variables de texto, geografía y renta, la corrección del error con un modelo de lenguaje, la red neuronal y las alternativas que no se incorporaron al modelo.
 
 \subsection{Efecto de las nuevas variables}\label{subsec:res_nuevas_variables}
 
@@ -1339,27 +1347,6 @@ La pregunta clave era si la ampliación resolvía el problema de los extremos de
 
 Hay que añadir una precaución sobre los términos de texto. Se eligieron revisando los errores fuera de muestra del modelo base en el mismo conjunto de entrenamiento con el que después se calcula la validación cruzada, por lo que la mejora en validación cruzada podría ser ligeramente optimista. El conjunto de prueba, que no se utilizó para elegirlos, confirma la mejora, con un MAE un 7,8\,\% menor.
 
-Las variables basadas en el precio de las viviendas cercanas, en cambio, no aportaron ninguna mejora (Tabla~\ref{tab:res_vecinos}). En el mejor de los casos, el RMSE del logaritmo bajó un 0,4\,\% y el error porcentual mediano pasó del 15,5\,\% al 15,2\,\%, pero el MAE y el $R^2$ en euros empeoraron ligeramente y la mejora no se repitió en todos los pliegues. Restringir las vecinas a las del mismo tipo o volver a ajustar los hiperparámetros tampoco cambió el resultado. Por ello, estas variables no se incorporaron al modelo.
-
-\begin{table}[htbp]
-\centering
-\small
-\caption{Aportación de las variables de precio de las viviendas cercanas al LightGBM ampliado (validación cruzada en cinco pliegues).}
-\label{tab:res_vecinos}
-\begin{tabular}{@{}l cccc@{}}
-\toprule
-\textbf{Variante} & \textbf{RMSE log} & \textbf{MAE (€)} & \textbf{MdAPE} & $\boldsymbol{R^2}$ \\
-\midrule
-LightGBM ampliado (referencia) & 0,2832 & \textbf{72.296} & 15,5\,\% & \textbf{0,783} \\
-+ precio de las vecinas & \textbf{0,2820} & 72.741 & \textbf{15,2\,\%} & 0,774 \\
-+ precio de las vecinas del mismo tipo & 0,2843 & 72.987 & 15,3\,\% & 0,774 \\
-+ precio de las vecinas, hiperparámetros reajustados & 0,2831 & 73.026 & 15,5\,\% & 0,780 \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-Este resultado negativo es informativo. Si conocer el precio al que se anuncian las viviendas de alrededor no mejora la predicción, es que el modelo ya recoge el nivel de precios de la zona a través de las coordenadas, la distancia a la costa y el contexto municipal. El error que queda no se debe, por tanto, a que el modelo desconozca dónde está la vivienda, sino a lo que la diferencia de sus vecinas y no aparece en el anuncio, como el estado real, las calidades o las vistas concretas, y a la propia decisión del vendedor al fijar el precio.
-
 \subsection{Corrección por texto y red neuronal}\label{subsec:res_texto_mlp}
 
 La Tabla~\ref{tab:res_redes} compara el LightGBM ampliado con las dos técnicas adicionales. La red neuronal no aportó mejoras. Por sí sola quedó claramente por detrás de LightGBM, con un MAE en validación cruzada de 83.621 € frente a 72.296 €, al nivel de Random Forest. Al combinarla con LightGBM, el peso óptimo de la red fue de solo 0,10 y el MAE apenas cambió: mejoró en tres de los cinco pliegues y empeoró ligeramente en el conjunto de prueba. La explicación está en que sus errores están muy correlacionados con los de LightGBM, con una correlación de 0,85. Con las mismas variables, la red no detecta nada que los árboles no capten ya, un resultado habitual en datos tabulares de este tamaño.
@@ -1395,9 +1382,44 @@ La corrección por texto con el modelo de lenguaje, en cambio, sí dio una mejor
 
 Este resultado es coherente con la idea que motivó la ampliación: lo que hace que una vivienda valga más de lo que indican sus metros y su ubicación, como las calidades, una reforma reciente o las vistas, suele estar escrito en la descripción, y el modelo de lenguaje lo recoge mejor que una lista de palabras clave. Se eligió como modelo final el LightGBM ampliado con corrección por texto, porque es el mejor en el criterio de selección, la validación cruzada, y en todas las métricas en euros. Respecto al modelo inicial, reduce el MAE en validación cruzada un 8,4\,\%, de 78.091 € a 71.551 €, y en prueba un 9,7\,\%, de 81.199 € a 73.322 €. Tiene, eso sí, un coste práctico: para predecir el precio de un anuncio nuevo hay que calcular antes el \textit{embedding} de su descripción con el modelo de lenguaje. Si se prefiere evitar esa dependencia, el LightGBM ampliado sin corrección es una alternativa muy cercana, con un error porcentual mediano incluso algo menor.
 
+\subsection{Alternativas evaluadas}\label{subsec:res_alternativas}
+
+La Tabla~\ref{tab:res_alternativas} resume las alternativas descritas en la Sección~\ref{subsec:alternativas}. Ninguna mejora de forma consistente a su referencia. Las variables del precio de las vecinas mejoran ligeramente el $R^2$ en escala logarítmica, pero empeoran el MAE, y la mejora no se repite en todos los pliegues ni al reajustar los hiperparámetros. Los clústeres no aportan nada como variable y empeoran el modelo como distancias, lo que confirma que los árboles ya separan por sí mismos los grupos de viviendas. Los modelos de lenguaje más grandes dan diferencias de milésimas en el $R^2$, que además no se mantienen en el conjunto de prueba, por lo que se conservó el modelo pequeño, mucho más ligero.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Alternativas evaluadas para mejorar el modelo, en validación cruzada (cinco pliegues): cambio del MAE respecto a la referencia de cada experimento y $R^2$ en escala logarítmica. Cuando se probaron varias configuraciones, los valores aparecen en el orden indicado entre paréntesis.}
+\label{tab:res_alternativas}
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{7.6cm} r r@{}}
+\toprule
+\textbf{Alternativa} & \textbf{Cambio del MAE} & $\boldsymbol{R^2}$ \textbf{log} \\
+\midrule
+\multicolumn{3}{@{}l}{\textit{Referencia: LightGBM ampliado (MAE 72.296 €, $R^2$ log 0,863)}} \\[2pt]
+Precio de las vecinas & +0,6\,\% & 0,865 \\
+Precio de las vecinas del mismo tipo & +1,0\,\% & 0,862 \\
+Precio de las vecinas, hiperparámetros reajustados & +0,9\,\% & 0,864 \\
+Un modelo por tramo, el del tramo más probable (10/90 · 15/85 · 20/80) & +2,5 · +3,1 · +4,5\,\% & 0,851 · 0,848 · 0,842 \\
+Un modelo por tramo, ponderados por probabilidad (10/90 · 15/85 · 20/80) & +0,4 · +0,8 · +1,8\,\% & 0,857 · 0,857 · 0,854 \\
+Número de clúster ($k$ = 5 · 10 · 20) & +0,4 · +0,4 · $-$0,1\,\% & 0,864 · 0,863 · 0,864 \\
+Distancias a los centros de los clústeres ($k$ = 5 · 10 · 20) & +2,1 · +2,8 · +3,6\,\% & 0,860 · 0,856 · 0,854 \\
+\textit{Un modelo por tramo con el tramo real conocido (cota teórica, no utilizable)} & \textit{$-$14,0 · $-$14,5 · $-$13,6\,\%} & \textit{0,900 · 0,905 · 0,905} \\
+\midrule
+\multicolumn{3}{@{}l}{\textit{Referencia: modelo final, corrección con e5-small (MAE 71.551 €, $R^2$ log 0,868)}} \\[2pt]
+Corrección por texto con e5-base (768 dimensiones) & $-$0,5\,\% & 0,868 \\
+Corrección por texto con e5-large (1.024 dimensiones) & $-$0,05\,\% & 0,868 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+El resultado más revelador es el de los modelos por tramo de precio. Con el tramo real conocido, el MAE bajaría un 14\,\% y el $R^2$ logarítmico subiría de 0,863 a 0,905: si fuera posible saber de antemano si una vivienda es barata, media o cara, separar los modelos sería muy eficaz. Pero ese tramo hay que predecirlo, y el clasificador solo reconoce entre el 61\,\% y el 77\,\% de las viviendas de los tramos extremos. Cuando se equivoca, envía la vivienda a un regresor entrenado con viviendas muy distintas, y ese error pesa más que lo que ganan los regresores especializados, por lo que todas las variantes reales quedan por detrás de la referencia.
+
+Estos resultados negativos son informativos y apuntan en la misma dirección. Si ni el precio de la zona, ni la separación por tramos, ni un modelo de lenguaje más potente reducen el error, es que el modelo ya aprovecha casi toda la información disponible. El error que queda no se debe a la forma del modelo ni a que desconozca dónde está la vivienda, sino a lo que la diferencia de sus vecinas y no aparece en el anuncio, como el estado real, las calidades o las vistas concretas, y a la propia decisión del vendedor al fijar el precio.
+
 \section{Evaluación del modelo final}\label{sec:res_final}
 
-El modelo final, LightGBM con las variables ampliadas y la corrección por texto, obtiene en el conjunto de prueba un MAE de 73.322 €, un RMSE de 165.888 €, un error porcentual mediano del 15,1\,\% y un $R^2$ de 0,780. En esta sección se comprueba hasta qué punto estos resultados son sólidos, se evalúan sus intervalos de predicción y se analiza cómo construye sus predicciones, tanto para viviendas concretas como en distintas zonas de Andalucía.
+El modelo final, LightGBM con las variables ampliadas y la corrección por texto, obtiene en el conjunto de prueba un MAE de 73.322 €, un RMSE de 165.888 €, un error porcentual mediano del 15,1\,\% y un $R^2$ en euros de 0,780. En escala logarítmica, la que utiliza el modelo y gran parte de la literatura, el $R^2$ es de 0,870 y el RMSE de 0,277. La diferencia entre las dos escalas se debe a que el $R^2$ en euros depende del error al cuadrado y lo dominan las viviendas más caras: las diez con mayor error, un 0,7\,\% del conjunto de prueba y todas de 1,5 millones de euros o más, acumulan el 51\,\% del error cuadrático. En esta sección se comprueba hasta qué punto estos resultados son sólidos, se analiza el efecto de la corrección de Duan, se evalúan los intervalos de predicción y se estudia cómo construye el modelo sus predicciones, tanto para viviendas concretas como en distintas zonas de Andalucía.
 
 \subsection{Solidez de los resultados}\label{subsec:res_bootstrap}
 
@@ -1437,6 +1459,28 @@ LightGBM vs.\ regresión lineal & $-$23.482 & [$-$28.894; $-$18.671] & Sí & Sí
 \end{table}
 
 La comparación entre algoritmos confirma lo observado en la validación cruzada. Con las variables ampliadas, LightGBM y XGBoost son estadísticamente indistinguibles en todas las métricas, y LightGBM solo supera con claridad a CatBoost. Con las variables iniciales, en cambio, XGBoost obtuvo en prueba un MAE significativamente menor que LightGBM, a pesar de que LightGBM había sido mejor en validación cruzada. Este resultado recuerda que el conjunto de prueba es una sola muestra, con sus particularidades. La selección se mantuvo con el criterio fijado de antemano, y la diferencia desaparece en el modelo ampliado. Frente a todo esto, la ventaja de los modelos de \textit{boosting} sobre la regresión lineal es amplia e inequívoca. La conclusión general es que, en este problema, la elección de las variables tiene mucho más impacto que la elección entre los distintos algoritmos de \textit{boosting}.
+
+\subsection{Corrección de Duan}\label{subsec:res_duan}
+
+Como se explicó en la Sección~\ref{subsec:metricas}, al deshacer el logaritmo el modelo estima el precio mediano y no el medio. La Tabla~\ref{tab:res_duan} muestra el efecto de la corrección de Duan \cite{duan1983smearing}, con el factor calculado a partir de los residuos fuera de muestra del entrenamiento, tanto global como por tipo de vivienda, ya que los residuos de las casas tienen más dispersión que los de los pisos. Como cabe esperar, al estimar la media mejoran las métricas cuadráticas: con el factor por grupo, el $R^2$ en euros sube de 0,780 a 0,791 y el RMSE baja un 2,5\,\%. A cambio, empeoran las métricas que se minimizan con la mediana: el MAE sube un 0,6\,\% y el error porcentual mediano pasa del 15,1\,\% al 15,8\,\%. La validación cruzada muestra la misma tendencia. La corrección reduce también el sesgo agregado: la suma de los precios predichos pasa de quedar un 6,1\,\% por debajo de la suma de los precios reales a solo un 2,0\,\%.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Efecto de la corrección de Duan sobre el modelo final en el conjunto de prueba. En negrita, el mejor valor de cada columna.}
+\label{tab:res_duan}
+\begin{tabular}{@{}l cccc@{}}
+\toprule
+\textbf{Predicción} & $\boldsymbol{R^2}$ & \textbf{RMSE (€)} & \textbf{MAE (€)} & \textbf{MdAPE} \\
+\midrule
+Mediana (sin corrección, modelo final) & 0,780 & 165.888 & \textbf{73.322} & \textbf{15,1\,\%} \\
+Duan global (factor 1,041) & 0,788 & 162.643 & 73.804 & 15,5\,\% \\
+Duan por grupo (casas 1,059; pisos y otros 1,029) & \textbf{0,791} & \textbf{161.693} & 73.730 & 15,8\,\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Las dos predicciones responden a preguntas distintas. La mediana, que se mantiene como predicción principal, es la referencia adecuada para una vivienda concreta y es coherente con los intervalos de predicción, que se construyen a partir de cuantiles. La versión corregida es preferible cuando interesa el valor medio, por ejemplo para estimar el valor total de un conjunto de viviendas.
 
 \subsection{Intervalos de predicción}\label{subsec:res_intervalos}
 
@@ -1515,7 +1559,7 @@ La tercera parte se refería a la coherencia de las variables más influyentes c
 
 \subsection{Comparación con otros trabajos}\label{subsec:comparacion_literatura}
 
-Los resultados coinciden con la tendencia general de la literatura revisada, en la que los modelos basados en árboles, y en particular los de \textit{gradient boosting}, superan de forma sistemática a los modelos hedónicos lineales \cite{moragarcia2022housing, houseprice_survey2023, gutierrez2026andalusia}. La comparación directa de las métricas, sin embargo, debe hacerse con cuidado, porque cada estudio utiliza datos, ámbitos y escalas de evaluación diferentes. Por ejemplo, el $R^2$ superior a 0,91 que obtienen Mora-Garcia et al. en Alicante \cite{moragarcia2022housing} no está expresado en euros, como indica su RMSE de 0,18, mientras que el $R^2$ de este trabajo, de 0,780, se calcula en euros, una escala en la que las viviendas más caras penalizan mucho más el resultado.
+Los resultados coinciden con la tendencia general de la literatura revisada, en la que los modelos basados en árboles, y en particular los de \textit{gradient boosting}, superan de forma sistemática a los modelos hedónicos lineales \cite{moragarcia2022housing, houseprice_survey2023, gutierrez2026andalusia}. La comparación directa de las métricas, sin embargo, debe hacerse con cuidado, porque cada estudio utiliza datos, ámbitos y escalas de evaluación diferentes. Por ejemplo, el $R^2$ superior a 0,91 que obtienen Mora-Garcia et al. \cite{moragarcia2022housing} está expresado en escala logarítmica, como indica su RMSE de 0,18. En esa misma escala, el modelo final de este trabajo alcanza un $R^2$ de 0,870 y un RMSE de 0,277, valores del mismo orden y algo inferiores, lo que es razonable en un ámbito de ocho provincias con mercados muy distintos. El $R^2$ de 0,780 que se da como resultado principal se calcula en euros, una escala en la que las viviendas más caras penalizan mucho más el resultado.
 
 La referencia más comparable es el estudio de Gutiérrez et al. sobre Sevilla \cite{gutierrez2026sevilla}, que también trabaja con precios de oferta de anuncios. Su modelo Random Forest obtiene, en validación cruzada, un MAPE del 19,6\,\%, del mismo orden que el 20,6\,\% del modelo final de este trabajo en el conjunto de prueba (21,3\,\% en validación cruzada). Hay que tener en cuenta, no obstante, que ese estudio se limita a una única ciudad, mientras que este cubre 156 municipios de las ocho provincias andaluzas, con mercados tan distintos como la Costa del Sol o los municipios del interior de Jaén. Predecir con un error similar en un ámbito mucho más heterogéneo es un resultado positivo, aunque también es cierto que Gutiérrez et al. disponen de variables socioeconómicas a nivel de sección censal, más detalladas que las municipales utilizadas aquí.
 
@@ -1527,7 +1571,7 @@ Los resultados deben interpretarse teniendo en cuenta varias limitaciones. La m�
 
 En segundo lugar, la principal limitación del modelo, la regresión hacia la media en los extremos de precio, se ha reducido pero no se ha eliminado. Tras la ampliación, el modelo sigue sobrestimando el quintil más barato en torno a un 13\,\% e infravalorando el más caro en torno a un 11\,\%, y los intervalos de predicción cubren menos de lo previsto en esos extremos. Como mostraron las explicaciones locales, estos errores se concentran en viviendas atípicas para su entorno, cuyo precio depende de información que el anuncio no contiene, como el estado real o la calidad de los acabados.
 
-El experimento con el precio de las viviendas cercanas refuerza esta interpretación: añadir el precio de la zona no reduce el error, lo que indica que lo que falta no es información sobre la ubicación, sino sobre la propia vivienda y sobre la decisión de precio del vendedor.
+Los experimentos de la Sección~\ref{subsec:res_alternativas} refuerzan esta interpretación: ni el precio de las viviendas cercanas, ni separar los modelos por tramos de precio, ni un modelo de lenguaje más potente reducen el error. Lo que falta no es información sobre la ubicación ni un modelo más complejo, sino información sobre la propia vivienda y sobre la decisión de precio del vendedor.
 
 En tercer lugar, la muestra tiene limitaciones de representatividad. Procede de un único portal, se concentra en los municipios con más oferta y se recogió en un periodo concreto, entre septiembre y noviembre de 2026. Además, para garantizar la calidad de la información solo se conservaron los anuncios con ficha de detalle validada, y en la extracción inicial se perdieron con mayor frecuencia los anuncios más baratos. Aunque la extracción específica de las capitales permitió una cobertura territorial razonable, el modelo no debe aplicarse sin precaución a municipios o tipos de vivienda poco representados en los datos.
 
