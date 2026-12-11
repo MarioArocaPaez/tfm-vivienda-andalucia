@@ -512,9 +512,574 @@ A pesar de estos antecedentes, los trabajos desarrollados específicamente en An
 
 La contribución del presente TFM se sitúa en este contexto. El objetivo no es proponer un nuevo algoritmo, sino realizar una comparación sistemática de diferentes modelos para estimar el precio de oferta de viviendas en Andalucía, combinando el análisis del rendimiento predictivo con la interpretación de las variables que influyen en las estimaciones. Asimismo, se prestará especial atención a las diferencias territoriales y a las limitaciones derivadas de la cobertura y representatividad de los datos disponibles.
 
-La Tabla \ref{tab:literatura_inmobiliaria} resume algunos de los trabajos más relacionados con el enfoque de este TFM y permite comparar sus principales características, los modelos utilizados y los resultados obtenidos.
+La Tabla~\ref{tab:literatura_inmobiliaria}, en el Anexo~\ref{anx:literatura}, resume los trabajos más relacionados con el enfoque de este TFM y permite comparar sus principales características, los modelos utilizados y los resultados obtenidos.
 
-\begin{table}[!htbp]
+
+
+La comparación muestra que los trabajos más próximos al presente TFM combinan progresivamente modelos tradicionales y técnicas de aprendizaje automático, incorporando además variables espaciales, socioeconómicas y herramientas de interpretabilidad. También se observa que no todos los estudios utilizan la misma variable objetivo, ya que algunos trabajan con precios de oferta, otros con precios inmobiliarios obtenidos de anuncios y otros con valores de tasación. Esta diferencia refuerza la necesidad de interpretar los resultados de cada estudio dentro de su propio contexto.
+
+\chapter{Materiales y métodos}
+\label{cap:metodos}
+
+En este capítulo se describe cómo se ha desarrollado el trabajo, desde la obtención de los datos hasta la construcción del modelo final, y se justifican las principales decisiones tomadas. Los resultados se presentan en el Capítulo~\ref{cap:resultados}. Todo el código se ha desarrollado en Python y está disponible en un repositorio de GitHub \cite{aroca2026repo}; las herramientas utilizadas, la organización del código y las medidas de reproducibilidad se detallan en el Anexo~\ref{anx:herramientas}.
+
+\section{Diseño general del trabajo}
+\label{sec:diseno}
+
+La Figura~\ref{fig:diagrama_bloques} resume el flujo del trabajo, que se organiza en tres fases. En la primera se construye el conjunto de datos: se obtienen los anuncios de Fotocasa, se enriquecen con información de fuentes oficiales, se limpian y se analizan de forma exploratoria. En la segunda se preparan las variables y se entrenan, ajustan y evalúan los modelos, que después se amplían con nuevas variables y técnicas. En la tercera se construye el modelo final y se estudian su robustez y su interpretación.
+
+\input{diagrama_bloques}
+
+Antes de empezar se fijaron cuatro requisitos que han guiado todas las decisiones posteriores. El conjunto de datos debía cubrir las ocho provincias, con un número suficiente de viviendas en cada capital, para poder estudiar las diferencias territoriales. El conjunto de prueba se reservaría desde el principio y no intervendría en ninguna decisión, de modo que la selección de variables, el ajuste de hiperparámetros y la elección del modelo se basarían siempre en validación cruzada. Todos los modelos se compararían con las mismas variables, la misma partición y las mismas métricas, expresadas en euros aunque los modelos se entrenen sobre el logaritmo del precio. Y el trabajo debía ser reproducible, con el código versionado y las semillas aleatorias fijadas.
+
+\section{Obtención e integración de los datos}
+\label{sec:obtencion}
+
+La fuente principal son los anuncios de venta de vivienda de Fotocasa, elegido por su amplia cobertura en Andalucía y por ofrecer para cada anuncio muchas características estructuradas (superficie, habitaciones, baños, planta, estado, equipamiento, coordenadas, etc.). Al no existir un conjunto de datos público y actualizado con este nivel de detalle, se construyó uno propio mediante \textit{web scraping} con Selenium y BeautifulSoup, partiendo de un repositorio público \cite{benitez_fotocasa_scraper} que se amplió de forma considerable. Los detalles de la extracción se recogen en el Anexo~\ref{anx:obtencion}.
+
+La extracción se diseñó en dos fases: primero se recorren los listados de cada provincia y después se visita la ficha de detalle de cada anuncio para obtener el resto de características, la descripción y las coordenadas. Este planteamiento tuvo un problema importante: en el tiempo que pasaba entre ambas fases, en torno al 27\,\% de los anuncios ya se había retirado, y con más frecuencia los más baratos. Se decidió trabajar únicamente con los anuncios con ficha de detalle validada, priorizando la calidad y la homogeneidad de las variables, y reforzar la muestra de las capitales con un segundo programa que extrae listado y ficha de forma consecutiva, lo que redujo la pérdida al 0,5\,\%. Tras eliminar repeticiones se obtuvieron 10.857 anuncios únicos, de los que 7.923 tienen la ficha validada. Los datos se recogieron entre septiembre y noviembre de 2026. No se almacenó ningún dato de contacto de los anunciantes, y los anuncios se han utilizado solo con fines académicos y no se publican.
+
+Los anuncios describen bien la vivienda, pero poco el lugar en el que se encuentra. Por eso se completaron con fuentes públicas oficiales (Tabla~\ref{tab:fuentes}). Del Ministerio de Vivienda y Agenda Urbana (MIVAU) \cite{mivau_transacciones} se tomaron el número de compraventas de cada municipio en los cuatro últimos trimestres, también por cada 1.000 habitantes como medida de la actividad del mercado, y el valor medio de compraventa de cada provincia, el de vivienda nueva o el de segunda mano según el anuncio. Estas variables describen precios de transacción, no de oferta, y aportan una referencia externa del nivel del mercado. Del INE se obtuvieron la población \cite{ine_padron2025} y la renta neta media por persona \cite{ine_adrh2024} de cada municipio, y con la línea de costa de Natural Earth \cite{naturalearth} se calcularon la distancia de cada vivienda a la costa y a la capital de su provincia. Las fuentes se cruzaron mediante el código oficial de municipio del INE, ya que cada una escribe los nombres de forma distinta (Anexo~\ref{anx:cruce}); el 99,6\,\% de los anuncios quedó asociado a un municipio.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Fuentes de datos complementarias y variables que aportan a cada anuncio.}
+\label{tab:fuentes}
+\begin{tabularx}{\textwidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X l@{}}
+\toprule
+\textbf{Fuente} & \textbf{Datos utilizados} & \textbf{Variables derivadas} & \textbf{Nivel} \\
+\midrule
+MIVAU & Tablas 2.3 y 2.4: compraventas de vivienda nueva y de segunda mano (3T~2025--2T~2026) & Compraventas en los últimos cuatro trimestres y compraventas por cada 1.000 habitantes & Municipio \\
+\addlinespace
+MIVAU & Tablas 3.3.1 y 3.3.2: valor medio de las compraventas de vivienda libre & Valor medio de referencia, nueva o de segunda mano según el anuncio & Provincia \\
+\addlinespace
+INE (Padrón) & Población a 1 de enero de 2025 & Población del municipio & Municipio \\
+\addlinespace
+INE (ADRH) & Renta neta media por persona, 2024 & Renta del municipio & Municipio \\
+\addlinespace
+Natural Earth & Línea de costa (escala 1:10 millones) & Distancia a la costa y a la capital de provincia & Vivienda \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Limpieza y preparación del conjunto de datos}\label{sec:limpieza}
+
+La limpieza se organizó como una secuencia de once reglas que se aplican siempre en el mismo orden y cuyos umbrales están reunidos en un único lugar del código. La Tabla~\ref{tab:limpieza} muestra el efecto de cada una. La primera conserva solo los anuncios con ficha validada. Las reglas 3 a 5 eliminan anuncios cuyo precio no es comparable con el de una vivienda en el mercado libre, como las fincas rústicas, las subastas, la nuda propiedad o las viviendas ocupadas; estas últimas a menudo solo se indican en la descripción, por lo que se buscaron también en el texto y se revisaron a mano. Las reglas 6 a 10 eliminan valores ausentes o poco plausibles con umbrales conservadores, para quitar errores evidentes sin recortar los extremos reales del mercado. Por último, se eliminaron los anuncios duplicados, publicados por varias inmobiliarias o extraídos dos veces. El conjunto final contiene 6.763 viviendas.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Reglas de limpieza en orden de aplicación y anuncios eliminados por cada una.}
+\label{tab:limpieza}
+\begin{tabularx}{\textwidth}{@{}r>{\raggedright\arraybackslash}p{4.6cm}>{\raggedright\arraybackslash}X rr@{}}
+\toprule
+\textbf{\#} & \textbf{Regla} & \textbf{Motivo} & \textbf{Elim.} & \textbf{Quedan} \\
+\midrule
+  & Anuncios extraídos & & & 10.857 \\
+1 & Ficha de detalle no validada & Información de la vivienda incompleta (Sección~\ref{sec:obtencion}) & 2.934 & 7.923 \\
+2 & Municipio no identificado & Sección del portal sin municipio asociado & 31 & 7.892 \\
+3 & Finca rústica & Superficies y precios no comparables con una vivienda & 368 & 7.524 \\
+4 & Disponibilidad fuera de mercado & Subasta, nuda propiedad u ocupada según el portal & 163 & 7.361 \\
+5 & Ocupada según el texto & Misma situación, indicada solo en la descripción & 81 & 7.280 \\
+6 & Sin precio o superficie & Falta la variable objetivo o la superficie & 51 & 7.229 \\
+7 & Precio fuera de rango & Fuera de 20.000--5.000.000 € & 37 & 7.192 \\
+8 & Superficie fuera de rango & Fuera de 15--1.500 m² & 135 & 7.057 \\
+9 & Precio por m² incoherente & Fuera de 200--20.000 €/m² & 59 & 6.998 \\
+10 & Habitaciones o baños imposibles & Más de 15 habitaciones o 10 baños & 10 & 6.988 \\
+11 & Anuncio duplicado & Misma vivienda publicada varias veces & 225 & \textbf{6.763} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Además, se homogeneizaron las variables. El equipamiento, que aparece de forma incompleta en el listado y en la ficha, se consideró presente si figuraba en cualquiera de los dos. La planta y la antigüedad se convirtieron en números, y en las variables categóricas con huecos, como el estado o la orientación, se creó una categoría «Desconocido» en lugar de eliminar los anuncios. El precio por metro cuadrado y la bajada de precio se calcularon solo con fines descriptivos, porque usarlos como predictores supondría una fuga de información (\textit{data leakage}).
+
+\section{Análisis exploratorio}\label{sec:eda}
+
+El análisis exploratorio tuvo como objetivo tomar decisiones concretas para el modelado. La muestra final tiene 6.763 viviendas de las ocho provincias, todas con más de quinientas, desde las 533 de Huelva hasta las 1.641 de Málaga. Cuatro de cada diez son casas y el resto pisos, apartamentos, áticos, dúplex, estudios o plantas bajas, que se agrupan como «pisos y otros». El Anexo~\ref{anx:eda} recoge figuras adicionales del análisis.
+
+El precio de oferta tiene una distribución muy asimétrica (Figura~\ref{fig:eda_precio}): la mediana es de 246.000 €, pero la media sube hasta 333.000 € por una cola de viviendas que llega casi a los cinco millones. Con el logaritmo, la distribución pasa a ser prácticamente simétrica. Por ello los modelos predicen el logaritmo del precio, lo que además hace que se fijen en el error relativo: equivocarse en 20.000 € es grave en una vivienda de 80.000 € y casi irrelevante en una de un millón.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figuras/eda/01_distribucion_precio.png}
+\caption{Distribución del precio de oferta en euros y de su logaritmo.}
+\label{fig:eda_precio}
+\end{figure}
+
+La ubicación resultó determinante a varias escalas (Figura~\ref{fig:eda_territorio}). En siete de las ocho provincias la capital es más cara que el resto, y en Jaén, Córdoba y Sevilla casi duplica su precio por metro cuadrado; la excepción es Málaga, donde la Costa del Sol supera a la capital. Las viviendas más caras se concentran en el litoral y en las capitales, y dentro de un mismo municipio costero el precio cambia con la cercanía al mar. Esto justificó incluir variables municipales, el indicador de capital y las coordenadas, y más adelante motivó el cálculo de la distancia a la costa.
+
+\begin{figure}[H]
+\centering
+\begin{minipage}[c]{0.47\textwidth}\centering
+\includegraphics[width=\linewidth]{figuras/eda/03_capital_vs_resto.png}\\[2pt]{\small (a)}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.51\textwidth}\centering
+\includegraphics[width=\linewidth]{figuras/eda/04_mapa_precio_m2.png}\\[2pt]{\small (b)}
+\end{minipage}
+\caption{(a) Precio mediano por m² de la capital frente al resto de la provincia. (b) Localización de las viviendas de la muestra coloreadas según su precio por m².}
+\label{fig:eda_territorio}
+\end{figure}
+
+Una de las dudas iniciales era si convenía entrenar modelos distintos para pisos y casas. Las casas son más grandes y tienen un precio por metro cuadrado más bajo, pero la relación entre precio y superficie tiene casi la misma pendiente en ambos grupos, con una elasticidad de 0,61 y 0,63 (Figura~\ref{fig:eda_pisos_casas}). La diferencia es sobre todo de nivel, el tipo de efecto que un modelo aprende con una variable de tipo de vivienda, por lo que se optó por un único modelo que aprovecha toda la muestra.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figuras/eda/05_pisos_vs_casas.png}
+\caption{Relación entre precio y superficie (izquierda) y distribución del precio por m² (derecha) para pisos y casas.}
+\label{fig:eda_pisos_casas}
+\end{figure}
+
+Entre las variables numéricas, las más relacionadas con el precio son el número de baños, el valor medio de compraventa del MIVAU y la superficie (Figura~\ref{fig:eda_correlaciones}). Las habitaciones muestran una relación más débil, probablemente porque muchas habitaciones en poco espacio son típicas de zonas baratas. El número de fotos del anuncio también se correlaciona con el precio, pero refleja cómo se anuncia la vivienda y no lo que se vende. Las variables categóricas, como el estado y la antigüedad, muestran relaciones no lineales que favorecen a los modelos de árboles (Anexo~\ref{anx:eda}).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{figuras/eda/06_correlaciones_numericas.png}
+\caption{Correlación de Spearman de las variables numéricas con el precio.}
+\label{fig:eda_correlaciones}
+\end{figure}
+
+Por último, el precio de oferta supera en todas las provincias al valor medio de compraventa del MIVAU, entre un 21\,\% en Málaga y un 74\,\% en Granada (Figura~\ref{fig:eda_oferta}). La diferencia se debe tanto al margen de negociación como a que la muestra se concentra en las capitales y la costa. Deja clara una limitación del trabajo: el modelo predice el precio que pide el vendedor, no el precio de cierre.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{figuras/eda/09_oferta_vs_transaccion.png}
+\caption{Precio mediano de oferta en Fotocasa frente al valor medio de compraventa del MIVAU, por provincia.}
+\label{fig:eda_oferta}
+\end{figure}
+
+\section{Preparación de las variables y partición de los datos}\label{sec:preparacion}
+
+Todas las decisiones anteriores se trasladaron a un módulo de preprocesado común, de modo que todos los modelos se entrenan y evalúan con las mismas variables, la misma codificación y la misma partición. El modelo base utiliza 35 variables (Tabla~\ref{tab:variables}): las características de la vivienda, su ubicación y el contexto municipal y provincial. La superficie y la población se incluyen también en logaritmo. Se excluyeron, además de las variables con fuga de información, los identificadores, los textos libres, que se aprovecharon más adelante, y las variables que describen el anuncio y no la vivienda, como el número de fotos, cuya aportación se evaluó aparte. Las categóricas se codificaron con \textit{one-hot} usando solo las categorías del conjunto de entrenamiento.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Variables del modelo base agrupadas por tipo de información.}
+\label{tab:variables}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.3cm}>{\raggedright\arraybackslash}X c@{}}
+\toprule
+\textbf{Grupo} & \textbf{Variables} & \textbf{Núm.} \\
+\midrule
+Tamaño y distribución & Superficie (y su logaritmo), habitaciones, baños, planta, superficie de parcela & 6 \\
+\addlinespace
+Estado y tipo & Tipo de vivienda, estado de conservación, antigüedad, obra nueva, amueblado, alquilado, orientación & 7 \\
+\addlinespace
+Equipamiento & Ascensor, terraza, balcón, garaje, piscina, jardín, aire acondicionado, calefacción, trastero, cocina equipada, patio, puerta blindada, electrodomésticos, domótica & 14 \\
+\addlinespace
+Ubicación & Provincia, capital de provincia, latitud, longitud & 4 \\
+\addlinespace
+Contexto municipal y provincial & Población (logaritmo), compraventas en el último año, compraventas por 1.000 habitantes, valor medio de compraventa de referencia & 4 \\
+\midrule
+\textbf{Total} & & \textbf{35} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Los valores ausentes de las variables numéricas, que afectan sobre todo a la planta, la superficie de parcela y la antigüedad, se mantuvieron como tales, ya que los modelos de árboles los tratan de forma nativa. En la regresión lineal se imputaron con la mediana del entrenamiento y se añadió un indicador de ausencia.
+
+\subsection{Partición y validación}\label{subsec:particion}
+
+Los datos se dividieron en un conjunto de entrenamiento con el 80\,\% de las viviendas (5.401) y uno de prueba con el 20\,\% (1.362), estratificando por provincia para que cada una tuviera el mismo peso en ambos (Figura~\ref{fig:particion}). Todas las decisiones de modelado se tomaron con validación cruzada en cinco pliegues \cite{arlot2010crossvalidation} dentro del conjunto de entrenamiento, con pliegues fijos para que todos los modelos se compararan en las mismas condiciones. Las métricas se presentan como la media de los pliegues, y su desviación sirve de referencia para saber si una diferencia entre modelos es relevante. El conjunto de prueba solo se utilizó al final, para medir el error de los modelos ya decididos; si el orden entre dos modelos difería en validación cruzada y en prueba, se mantuvo la decisión de la validación cruzada. La partición se guardó en un fichero del repositorio para que los resultados sean reproducibles.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  font=\small,
+  bloque/.style={draw=white, line width=1.2pt, minimum height=1cm, inner sep=0pt, text=white, font=\small\bfseries, align=center},
+  pliegue/.style={draw=white, line width=1pt, minimum width=1.92cm, minimum height=0.5cm, anchor=north west, inner sep=0pt, font=\scriptsize},
+  llave/.style={decorate, decoration={brace, amplitude=5pt}, thick, grisTFM}
+]
+% Partición principal (anchura total 12 cm: 9,6 + 2,4)
+\node[bloque, fill=azulTFM, minimum width=9.6cm, anchor=west] (train) at (0,0) {Entrenamiento\\5.401 viviendas (80\,\%)};
+\node[bloque, fill=naranjaTFM, minimum width=2.4cm, anchor=west] (test) at (train.east) {\footnotesize Prueba\\\footnotesize 1.362 (20\,\%)};
+\draw[llave] (test.north west) ++(0,0.1) -- ++(2.4,0) node[midway, above=6pt, text=grisTFM, font=\small] {Evaluación final};
+\draw[llave] (train.north west) ++(0,0.1) -- ++(9.6,0) node[midway, above=6pt, text=grisTFM, font=\small] {Ajuste y selección de modelos};
+% Pliegues de la validación cruzada
+\foreach \j in {0,...,4} {
+  \pgfmathsetmacro{\y}{-0.9-0.55*\j}
+  \node[anchor=east, font=\scriptsize, text=grisTFM] at (-0.1,\y-0.25) {Iteración \the\numexpr\j+1\relax};
+  \foreach \i in {0,...,4} {
+    \pgfmathsetmacro{\x}{\i*1.92}
+    \ifnum\i=\j
+      \node[pliegue, fill=azulTFM!30] at (\x,\y) {validación};
+    \else
+      \node[pliegue, fill=azulTFM!75] at (\x,\y) {};
+    \fi
+  }
+}
+\node[anchor=north, text=grisTFM, font=\small, align=center] at (4.8,-3.75) {Validación cruzada en 5 pliegues dentro del conjunto de entrenamiento};
+\end{tikzpicture}
+\caption{Esquema de partición de los datos. El conjunto de prueba se reserva hasta la evaluación final, y todas las decisiones de modelado se toman con validación cruzada dentro del conjunto de entrenamiento.}
+\label{fig:particion}
+\end{figure}
+
+\section{Modelos y ajuste de hiperparámetros}\label{sec:modelos}
+
+Se compararon cinco modelos de regresión, elegidos a partir de la revisión del estado del arte. La \textbf{regresión lineal}, equivalente a un modelo hedónico clásico \cite{rosen1974hedonic}, sirve de referencia. \textbf{Random Forest} \cite{breiman2001randomforest} promedia cientos de árboles independientes. Y tres implementaciones de \textit{gradient boosting} \cite{friedman2001gradient}, que construyen los árboles de forma secuencial para corregir los errores de los anteriores: \textbf{XGBoost} \cite{chen2016xgboost}, \textbf{LightGBM} \cite{ke2017lightgbm} y \textbf{CatBoost} \cite{prokhorenkova2018catboost}. Compararlas permite saber si la elección de la librería es relevante en este problema. En todos los casos se predice el logaritmo del precio.
+
+\label{subsec:optuna}Los hiperparámetros de los modelos de árboles se ajustaron con Optuna \cite{akiba2019optuna} y el algoritmo TPE \cite{bergstra2011algorithms}, un método de optimización bayesiana que concentra las pruebas en las zonas del espacio de búsqueda más prometedoras. Todos los modelos tuvieron el mismo presupuesto, 40 combinaciones evaluadas con la validación cruzada en cinco pliegues, y se minimizó el RMSE del logaritmo del precio. Se ajustaron el número de árboles, la tasa de aprendizaje, la complejidad de cada árbol (profundidad, número de hojas y observaciones mínimas por hoja), la fracción de viviendas y de variables que usa cada árbol y la regularización. Los rangos explorados, los valores elegidos y la convergencia de la búsqueda se recogen en el Anexo~\ref{anx:hiperparametros}. Cuando más adelante se añadieron nuevas variables, los hiperparámetros se volvieron a ajustar con el mismo procedimiento.
+
+\section{Evaluación de los modelos}\label{sec:evaluacion}
+
+\label{subsec:metricas}Aunque los modelos se entrenan con el logaritmo del precio, las métricas se calculan en euros para que se puedan interpretar directamente: el error absoluto medio (MAE), la raíz del error cuadrático medio (RMSE), el coeficiente de determinación $R^2$ y dos métricas relativas, el error porcentual medio (MAPE) y el mediano (MdAPE). Las tres primeras están muy influidas por las viviendas más caras, donde un error relativo moderado supone cientos de miles de euros, mientras que las relativas pesan igual a todas las viviendas. El MdAPE es especialmente útil porque responde a una pregunta intuitiva: para la vivienda típica, ¿en qué porcentaje se equivoca el modelo? Además del error global, el error se analizó por provincia, por tipo de vivienda y por tramos de precio, para detectar sesgos sistemáticos.
+
+Para pasar a euros se aplicó la exponencial a la predicción, lo que estima el precio mediano y no el medio. La corrección de Duan \cite{duan1983smearing} permite estimar la media multiplicando por un factor calculado con los residuos; su efecto se analiza en la Sección~\ref{subsec:res_duan}, y se mantuvo la mediana como predicción principal por ser la referencia más razonable para una vivienda concreta.
+
+\label{subsec:bootstrap}Para cuantificar la incertidumbre de las métricas de prueba se utilizó el \textit{bootstrap} \cite{efron1993bootstrap}, con 2.000 remuestreos del conjunto de prueba. Para comparar dos modelos se utilizó el \textit{bootstrap} pareado, que calcula en cada remuestreo la diferencia de error sobre las mismas viviendas; si el intervalo del 95\,\% de esa diferencia no contiene el cero, la diferencia se considera significativa.
+
+\label{subsec:conformal}Por último, cada predicción del modelo final se acompaña de un intervalo mediante predicción conformal \cite{angelopoulos2023gentle}, que no supone ninguna distribución de los errores. Los cuantiles de los residuos fuera de muestra de la validación cruzada, en escala logarítmica, se suman a la predicción de cada vivienda nueva, lo que da intervalos proporcionales al precio. Como el modelo se equivoca más con las casas, los cuantiles se calcularon por separado para casas y para pisos (predicción conformal de Mondrian). La calidad de los intervalos se mide por su cobertura en el conjunto de prueba.
+
+\section{Interpretabilidad de los modelos}\label{sec:interpretabilidad}
+
+\label{subsec:shap}Para entender cómo construye el modelo sus predicciones se utilizaron los valores SHAP \cite{lundberg2017shap}, descritos en el Capítulo~\ref{cap:estado_arte}, calculados de forma exacta con TreeSHAP \cite{lundberg2020local}. Como el modelo predice el logaritmo del precio, cada contribución equivale a un factor multiplicativo: una contribución de $+0{,}10$ aumenta el precio un 10,5\,\%. Por eso los efectos se expresan en porcentaje (Figura~\ref{fig:esquema_shap}). Las contribuciones de las columnas que proceden de una misma variable, como las ocho de la provincia, se sumaron para que las explicaciones hablen de variables con sentido.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  font=\small,
+  barra/.style={minimum height=0.55cm, inner sep=0pt, anchor=west},
+  etq/.style={anchor=east, font=\small, text=grisTFM},
+  val/.style={font=\scriptsize, text=grisTFM}
+]
+% escala: 10 cm por unidad de log(precio); las barras son aditivas en logaritmo
+\draw[grisTFM!40] (0,0.6) -- (0,-3.6);
+\node[font=\scriptsize, text=grisTFM, above] at (0,0.6) {valor base: 250.000 euros};
+\node[etq] at (-0.2,0) {Superficie (140 m²)};
+\node[barra, fill=azulTFM, minimum width=1.82cm] at (0,0) {};
+\node[val, anchor=west] at (1.87,0) {+20\,\%};
+\node[etq] at (-0.2,-0.75) {Piscina};
+\node[barra, fill=azulTFM, minimum width=1.04cm] at (1.82,-0.75) {};
+\node[val, anchor=west] at (2.91,-0.75) {+11\,\%};
+\node[etq] at (-0.2,-1.5) {Ubicación en el interior};
+\node[barra, fill=naranjaTFM, minimum width=1.63cm] at (1.23,-1.5) {};
+\node[val, anchor=west] at (2.91,-1.5) {$-$15\,\%};
+\node[etq] at (-0.2,-2.25) {Un solo baño};
+\node[barra, fill=naranjaTFM, minimum width=0.83cm] at (0.40,-2.25) {};
+\node[val, anchor=west] at (1.28,-2.25) {$-$8\,\%};
+\foreach \x/\ya/\yb in {1.82/0/-0.75, 2.86/-0.75/-1.5, 1.23/-1.5/-2.25} {
+  \draw[grisTFM!60, densely dotted] (\x,\ya-0.28) -- (\x,\yb+0.28);
+}
+\draw[grisTFM!60, densely dotted] (0.40,-2.53) -- (0.40,-3.05);
+\node[etq] at (-0.2,-3.3) {\textbf{Predicción}};
+\draw[very thick, grisTFM] (0.40,-3.05) -- (0.40,-3.55);
+\node[font=\small, anchor=west, text=grisTFM] at (0.55,-3.3) {\textbf{$\approx$ 260.000 €} = 250.000 $\times$ 1,20 $\times$ 1,11 $\times$ 0,85 $\times$ 0,92};
+\end{tikzpicture}
+\caption{Ejemplo ilustrativo de cómo SHAP descompone una predicción. Partiendo del valor base, cada variable multiplica el precio por un factor; en azul las que lo aumentan y en naranja las que lo reducen. Los valores son orientativos.}
+\label{fig:esquema_shap}
+\end{figure}
+
+\label{subsec:analisis_shap}Se realizaron tres análisis. Uno \textbf{global}, con la importancia de cada variable medida como la media de sus contribuciones en valor absoluto y la dirección de sus efectos. Uno \textbf{local}, que explica tres viviendas del conjunto de prueba elegidas con reglas fijas para no seleccionarlas a conveniencia: una típica bien predicha, una barata sobrestimada y una cara infravalorada. Y uno \textbf{territorial}, que compara el peso de las variables en la costa (a menos de 10 km del mar), en el interior y en cada provincia. Estos análisis describen cómo utiliza el modelo cada variable, pero no miden relaciones causales.
+
+\section{Ampliación del modelo}\label{sec:ampliacion}
+
+El análisis de errores del modelo inicial mostró que sobrestimaba las viviendas más baratas e infravaloraba las más caras, porque no disponía de información para distinguir una vivienda de las de su zona. En una segunda fase se intentó mejorarlo por tres vías, con el mismo criterio que en el resto del trabajo: un cambio solo se incorporaba si mejoraba el error en validación cruzada.
+
+\label{subsec:nuevas_variables}La primera fue añadir tres grupos de variables. Los \textbf{indicadores de texto} son 13 variables binarias que indican si el anuncio menciona expresiones como vistas al mar, primera línea, lujo o para reformar, elegidas revisando los mayores errores del modelo base solo con predicciones fuera de muestra del entrenamiento. Las \textbf{variables geográficas} son las distancias a la costa y a la capital, que resumen en un valor una relación que con las coordenadas el modelo tendría que reconstruir. Y la \textbf{renta} municipal por persona. Se repitió el ajuste de hiperparámetros y se hizo un estudio de ablación, añadiendo cada grupo al modelo base y retirándolo del modelo completo, para medir su aportación.
+
+\label{subsec:embeddings}La segunda fue aprovechar el texto completo de las descripciones con un modelo de lenguaje multilingüe, \texttt{multilingual-e5-small} \cite{wang2024multilingual}, que convierte cada texto en un vector de 384 números (\textit{embedding}) en el que textos de significado parecido quedan próximos. En lugar de añadir 384 columnas al modelo, se utilizó un diseño en dos etapas (Figura~\ref{fig:correccion_texto}): una regresión \textit{ridge} \cite{hoerl1970ridge} predice, a partir del \textit{embedding}, el error del modelo tabular, y su salida se suma a la predicción de este. Los errores con los que se entrena son siempre fuera de muestra, obtenidos con una validación cruzada interna, ya que los errores sobre las viviendas de entrenamiento serían artificialmente pequeños.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  font=\small,
+  caja/.style={draw=#1, fill=#1!10, rounded corners=3pt, line width=0.8pt, align=center, minimum height=1.1cm, inner sep=5pt},
+  caja/.default=azulTFM,
+  dato/.style={draw=grisTFM!60, fill=grisTFM!8, rounded corners=2pt, align=center, minimum height=0.9cm, inner sep=4pt, font=\small},
+  flecha/.style={-{Stealth[length=2.5mm]}, line width=0.8pt, grisTFM}
+]
+\node[dato, minimum width=3.2cm] (tab) {Variables tabulares\\(51 variables)};
+\node[dato, minimum width=3.2cm, below=1.6cm of tab] (txt) {Título y descripción\\del anuncio};
+
+\node[caja, minimum width=3.2cm, right=1.0cm of tab] (lgbm) {\textbf{LightGBM}\\predice log(precio)};
+\node[caja=naranjaTFM, minimum width=3.2cm, right=1.0cm of txt] (e5) {\textbf{multilingual-e5}\\\textit{embedding} (384)};
+\node[caja=naranjaTFM, minimum width=3.0cm, right=0.9cm of e5] (ridge) {\textbf{Ridge}\\predice el error\\del modelo tabular};
+
+\node[draw=grisTFM, circle, line width=0.8pt, inner sep=1pt, font=\large] (suma) at (lgbm.east -| ridge.north) [yshift=0cm] {$+$};
+\node[caja=grisTFM, minimum width=2.6cm, right=0.9cm of suma] (final) {\textbf{Predicción}\\\textbf{final}};
+
+\draw[flecha] (tab) -- (lgbm);
+\draw[flecha] (txt) -- (e5);
+\draw[flecha] (e5) -- (ridge);
+\draw[flecha] (lgbm) -- (suma);
+\draw[flecha] (ridge) -- node[right, font=\scriptsize, text=grisTFM] {corrección} (suma);
+\draw[flecha] (suma) -- (final);
+\draw[flecha, dashed, grisTFM!70] (lgbm.south) |- node[pos=0.66, below=1pt, font=\scriptsize, text=grisTFM] {residuos fuera de muestra} ($(ridge.north west)+(0.6,0.5)$) -- ($(ridge.north west)+(0.6,0)$);
+\end{tikzpicture}
+\caption{Modelo final con corrección por texto. La regresión \textit{ridge} se entrena para predecir, a partir del \textit{embedding} del anuncio, el error fuera de muestra del modelo tabular, y su salida se suma a la predicción de este.}
+\label{fig:correccion_texto}
+\end{figure}
+
+\label{subsec:mlp}La tercera fue una red neuronal, un perceptrón multicapa \cite{goodfellow2016deep} con las mismas variables, evaluada sola y combinada con LightGBM mediante una media ponderada. Su arquitectura y preparación se detallan en el Anexo~\ref{anx:ampliacion}.
+
+\subsection{Otras alternativas evaluadas}\label{subsec:alternativas}
+
+Además, se evaluaron otras cuatro alternativas dirigidas sobre todo al error en los extremos de precio, que no se incorporaron al modelo: el \textbf{precio de las viviendas cercanas}, como haría un tasador, calculado sin filtrar información entre pliegues; \textbf{modelos por tramo de precio}, con un clasificador que asigna cada vivienda a un tramo barato, medio o caro (fronteras en los percentiles 10/90, 15/85 y 20/80) y un regresor por tramo, evaluando también como cota teórica el resultado con el tramo real conocido; \textbf{clústeres} de viviendas obtenidos con $k$-medias (5, 10 y 20 grupos) como variable o como distancias a los centros; y \textbf{modelos de lenguaje más grandes}, \texttt{multilingual-e5-base} y \texttt{multilingual-e5-large}, para la corrección por texto. Su descripción detallada se encuentra en el Anexo~\ref{anx:ampliacion}.
+
+\label{subsec:modelo_final}El \textbf{modelo final} es el mejor modelo tabular con las variables ampliadas, LightGBM, más la corrección por texto. Sobre él se calcularon los intervalos de predicción y los análisis de interpretabilidad, y se guardó junto con los cuantiles de los intervalos para predecir el precio de nuevas viviendas sin volver a entrenarlo.
+
+\chapter{Resultados}\label{cap:resultados}
+
+En este capítulo se presentan los resultados siguiendo las fases del trabajo. Se resumen primero los resultados con las variables iniciales, que sirvieron para elegir el algoritmo y detectar las limitaciones del modelo, y después se presentan con más detalle la ampliación del modelo y la evaluación del modelo final. El capítulo termina con una discusión de los resultados. El Anexo~\ref{anx:resultados} recoge figuras complementarias.
+
+\section{Comparación de modelos con las variables iniciales}\label{sec:res_comparacion}
+
+La Tabla~\ref{tab:res_modelos} recoge las métricas de los cinco modelos con las variables iniciales. Los tres modelos de \textit{gradient boosting} superan con holgura a la regresión lineal y a Random Forest. LightGBM obtiene el menor error en validación cruzada, con un MAE de 78.091 €, un 23\,\% menos que la regresión lineal, y en prueba su error porcentual mediano es del 16,4\,\%, frente al 23,0\,\% de la regresión lineal. La relación entre las características de una vivienda y su precio no es, por tanto, lineal. Entre las tres librerías de \textit{boosting}, en cambio, las diferencias de MAE en validación cruzada son de menos de 800 €, muy por debajo de la variación del error entre pliegues, de 6.000 a 7.000 € (Figura~\ref{fig:res_comparacion}). Se eligió LightGBM según el criterio fijado, la validación cruzada, aunque en prueba XGBoost quedara ligeramente por delante; a igualdad de resultados, LightGBM es además más rápido y da exactamente los mismos resultados en distintos ordenadores.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Resultados de los modelos con las variables iniciales. En validación cruzada se muestra la media de los cinco pliegues (desviación típica entre paréntesis para el MAE). En negrita, el mejor valor de cada columna.}
+\label{tab:res_modelos}
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{@{}l cc cccc@{}}
+\toprule
+ & \multicolumn{2}{c}{\textbf{Validación cruzada}} & \multicolumn{4}{c}{\textbf{Conjunto de prueba}} \\
+\cmidrule(lr){2-3}\cmidrule(l){4-7}
+\textbf{Modelo} & \textbf{MAE (€)} & $\boldsymbol{R^2}$ & \textbf{MAE (€)} & \textbf{RMSE (€)} & \textbf{MdAPE} & $\boldsymbol{R^2}$ \\
+\midrule
+Regresión lineal & 101.042 (7.697) & 0,644 & 104.681 & 220.438 & 23,0\,\% & 0,611 \\
+Random Forest    & 83.405 (6.934)  & 0,714 & 85.821  & 195.224 & 17,6\,\% & 0,695 \\
+XGBoost          & 78.642 (7.218)  & 0,743 & \textbf{79.169} & \textbf{177.459} & \textbf{16,3\,\%} & \textbf{0,748} \\
+LightGBM         & \textbf{78.091} (6.078) & \textbf{0,752} & 81.199 & 180.857 & 16,4\,\% & 0,738 \\
+CatBoost         & 78.863 (5.902)  & \textbf{0,752} & 82.957 & 182.761 & 16,9\,\% & 0,732 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\label{sec:res_error}El análisis del error de LightGBM en el conjunto de prueba (Figuras~\ref{fig:res_real_predicho} a \ref{fig:res_sesgo}) mostró que no hay un sesgo global y que un 57\,\% de las viviendas se predice con un error inferior al 20\,\%. El error es mayor en las casas (19,9\,\%) que en los pisos (14,5\,\%) y en las provincias de interior, pero apenas cambia entre capitales y resto de municipios. La diferencia más importante aparece por tramos de precio: el modelo sobrestima el quintil más barato en un 16,3\,\% e infravalora el más caro en un 15,1\,\%, mientras que en los quintiles centrales el sesgo es prácticamente nulo. Esta regresión hacia la media indica que el modelo no disponía de información para explicar por qué una vivienda es especialmente barata o cara para su zona, y fue la limitación que motivó la ampliación del modelo.
+
+\section{Resultados de la ampliación del modelo}\label{sec:res_ampliacion}
+
+\subsection{Efecto de las nuevas variables}\label{subsec:res_nuevas_variables}
+
+Al añadir las variables de texto, geografía y renta y volver a ajustar los hiperparámetros, todos los modelos mejoraron (Figura~\ref{fig:res_base_ampliado}), y LightGBM siguió siendo el mejor. Su MAE en validación cruzada bajó un 7,4\,\%, de 78.091 € a 72.296 €. En prueba, el MAE pasó de 81.199 € a 74.836 €, el error porcentual mediano del 16,4\,\% al 14,7\,\% y el $R^2$ en euros de 0,738 a 0,758.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figuras/mejora/01_base_vs_ampliado.png}
+\caption{Error de cada modelo con las variables iniciales (base) y con las variables ampliadas: MAE en validación cruzada (izquierda) y error porcentual mediano en prueba (derecha).}
+\label{fig:res_base_ampliado}
+\end{figure}
+
+El estudio de ablación (Figura~\ref{fig:res_ablacion}) muestra que el grupo que más aporta es el de \textbf{geografía}: añadido a las variables iniciales reduce el MAE en validación cruzada un 4,2\,\%, y retirarlo del modelo completo lo empeora un 4,8\,\%. La distancia a la costa llega a ser la cuarta variable del modelo: estar a menos de un kilómetro del mar aumenta el precio predicho en torno a un 17\,\%, y en el interior más alejado lo reduce cerca de un 12\,\% (Anexo~\ref{anx:resultados}). El \textbf{texto} aporta una reducción del 3,4\,\%, y sus efectos son aproximadamente aditivos con los de la geografía, ya que juntos reducen el error un 7,2\,\%. Cada término afecta a pocas viviendas, pero corrige el sesgo de los grupos para los que se diseñó: por ejemplo, las viviendas de lujo pasan de estar infravaloradas un 8\,\% a no tener prácticamente sesgo. La \textbf{renta} municipal aporta muy poco, un 0,7\,\%, porque el modelo ya obtenía esa información de otras variables. Como los términos de texto se eligieron con los errores del conjunto de entrenamiento, la mejora en validación cruzada podría ser algo optimista, pero el conjunto de prueba la confirma, con un MAE un 7,8\,\% menor.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\textwidth]{figuras/mejora/02_ablacion_grupos.png}
+\caption{Estudio de ablación por grupos de variables con LightGBM: MAE en validación cruzada al añadir cada grupo a las variables iniciales y al retirarlo del modelo completo. Los porcentajes se refieren al modelo base.}
+\label{fig:res_ablacion}
+\end{figure}
+
+La ampliación solo resolvió en parte el problema de los extremos de precio (Figura~\ref{fig:res_extremos}). El error porcentual mediano mejora en todos los tramos, sobre todo en los centrales, y el sesgo de los extremos se reduce, pero sigue siendo importante: la sobrestimación del quintil más barato pasa del 16,3\,\% al 13,0\,\% y la infravaloración del más caro, del 15,1\,\% al 13,6\,\%. La mejora es más clara en las casas, cuyo error porcentual mediano baja del 19,9\,\% al 16,5\,\%, y en provincias con un fuerte contraste entre costa e interior, como Huelva.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figuras/mejora/03_extremos_base_vs_ampliado.png}
+\caption{Sesgo mediano (izquierda) y error porcentual mediano (derecha) por quintil de precio real en el conjunto de prueba, con el modelo base y con el ampliado.}
+\label{fig:res_extremos}
+\end{figure}
+
+\subsection{Corrección por texto y red neuronal}\label{subsec:res_texto_mlp}
+
+La Tabla~\ref{tab:res_redes} compara el LightGBM ampliado con las dos técnicas adicionales. La red neuronal no aportó mejoras: sola quedó al nivel de Random Forest, y al combinarla con LightGBM su peso óptimo fue de solo 0,10 y el error apenas cambió, porque sus errores tienen una correlación de 0,85 con los de LightGBM. Con las mismas variables, la red no detecta nada que los árboles no capten ya.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Resultados de las técnicas adicionales sobre el modelo ampliado. En negrita, el mejor valor de cada columna.}
+\label{tab:res_redes}
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{@{}l cc ccc@{}}
+\toprule
+ & \multicolumn{2}{c}{\textbf{Validación cruzada}} & \multicolumn{3}{c}{\textbf{Conjunto de prueba}} \\
+\cmidrule(lr){2-3}\cmidrule(l){4-6}
+\textbf{Modelo} & \textbf{MAE (€)} & $\boldsymbol{R^2}$ & \textbf{MAE (€)} & \textbf{MdAPE} & $\boldsymbol{R^2}$ \\
+\midrule
+LightGBM ampliado & 72.296 & 0,783 & 74.836 & \textbf{14,7\,\%} & 0,758 \\
+Red neuronal (MLP) & 83.621 & 0,723 & 88.951 & 18,5\,\% & 0,680 \\
+LightGBM + MLP (peso 0,10) & 72.244 & 0,783 & 75.169 & \textbf{14,7\,\%} & 0,754 \\
+LightGBM + corrección por texto & \textbf{71.551} & \textbf{0,797} & \textbf{73.322} & 15,1\,\% & \textbf{0,780} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+La corrección por texto, en cambio, sí dio una mejora consistente. En validación cruzada, el MAE bajó de 72.296 € a 71.551 €, con mejora en los cinco pliegues, y en prueba el MAE bajó un 2,0\,\%, el RMSE un 4,5\,\% y el $R^2$ en euros subió de 0,758 a 0,780. La mejora se concentra en el quintil más caro, cuyo sesgo pasa del $-$13,6\,\% al $-$11,1\,\% (Anexo~\ref{anx:resultados}), lo que es coherente con que las calidades, las reformas o las vistas que hacen que una vivienda valga más suelan estar escritas en la descripción. En los tramos centrales el error porcentual mediano empeora ligeramente, y en prueba pasa del 14,7\,\% al 15,1\,\%. Se eligió como modelo final el LightGBM ampliado con corrección por texto, por ser el mejor en validación cruzada y en todas las métricas en euros. Respecto al modelo inicial, reduce el MAE un 8,4\,\% en validación cruzada y un 9,7\,\% en prueba.
+
+\subsection{Alternativas evaluadas}\label{subsec:res_alternativas}
+
+La Tabla~\ref{tab:res_alternativas} resume las alternativas descritas en la Sección~\ref{subsec:alternativas}. Ninguna mejora de forma consistente a su referencia. Las variables del precio de las vecinas mejoran ligeramente el $R^2$ en escala logarítmica, pero empeoran el MAE, y la mejora no se repite en todos los pliegues ni al reajustar los hiperparámetros. Los clústeres no aportan nada como variable y empeoran el modelo como distancias, lo que confirma que los árboles ya separan por sí mismos los grupos de viviendas. Los modelos de lenguaje más grandes dan diferencias de milésimas en el $R^2$, que además no se mantienen en el conjunto de prueba, por lo que se conservó el modelo pequeño, mucho más ligero.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Alternativas evaluadas para mejorar el modelo, en validación cruzada (cinco pliegues): cambio del MAE respecto a la referencia de cada experimento y $R^2$ en escala logarítmica. Cuando se probaron varias configuraciones, los valores aparecen en el orden indicado entre paréntesis.}
+\label{tab:res_alternativas}
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{7.6cm} r r@{}}
+\toprule
+\textbf{Alternativa} & \textbf{Cambio del MAE} & $\boldsymbol{R^2}$ \textbf{log} \\
+\midrule
+\multicolumn{3}{@{}l}{\textit{Referencia: LightGBM ampliado (MAE 72.296 €, $R^2$ log 0,863)}} \\[2pt]
+Precio de las vecinas & +0,6\,\% & 0,865 \\
+Precio de las vecinas del mismo tipo & +1,0\,\% & 0,862 \\
+Precio de las vecinas, hiperparámetros reajustados & +0,9\,\% & 0,864 \\
+Un modelo por tramo, el del tramo más probable (10/90 · 15/85 · 20/80) & +2,5 · +3,1 · +4,5\,\% & 0,851 · 0,848 · 0,842 \\
+Un modelo por tramo, ponderados por probabilidad (10/90 · 15/85 · 20/80) & +0,4 · +0,8 · +1,8\,\% & 0,857 · 0,857 · 0,854 \\
+Número de clúster ($k$ = 5 · 10 · 20) & +0,4 · +0,4 · $-$0,1\,\% & 0,864 · 0,863 · 0,864 \\
+Distancias a los centros de los clústeres ($k$ = 5 · 10 · 20) & +2,1 · +2,8 · +3,6\,\% & 0,860 · 0,856 · 0,854 \\
+\textit{Un modelo por tramo con el tramo real conocido (cota teórica, no utilizable)} & \textit{$-$14,0 · $-$14,5 · $-$13,6\,\%} & \textit{0,900 · 0,905 · 0,905} \\
+\midrule
+\multicolumn{3}{@{}l}{\textit{Referencia: modelo final, corrección con e5-small (MAE 71.551 €, $R^2$ log 0,868)}} \\[2pt]
+Corrección por texto con e5-base (768 dimensiones) & $-$0,5\,\% & 0,868 \\
+Corrección por texto con e5-large (1.024 dimensiones) & $-$0,05\,\% & 0,868 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+El resultado más revelador es el de los modelos por tramo de precio. Con el tramo real conocido, el MAE bajaría un 14\,\% y el $R^2$ logarítmico subiría de 0,863 a 0,905: si fuera posible saber de antemano si una vivienda es barata, media o cara, separar los modelos sería muy eficaz. Pero ese tramo hay que predecirlo, y el clasificador solo reconoce entre el 61\,\% y el 77\,\% de las viviendas de los tramos extremos. Cuando se equivoca, envía la vivienda a un regresor entrenado con viviendas muy distintas, y ese error pesa más que lo que ganan los regresores especializados, por lo que todas las variantes reales quedan por detrás de la referencia.
+
+Estos resultados negativos son informativos y apuntan en la misma dirección. Si ni el precio de la zona, ni la separación por tramos, ni un modelo de lenguaje más potente reducen el error, es que el modelo ya aprovecha casi toda la información disponible. El error que queda no se debe a la forma del modelo ni a que desconozca dónde está la vivienda, sino a lo que la diferencia de sus vecinas y no aparece en el anuncio, como el estado real, las calidades o las vistas concretas, y a la propia decisión del vendedor al fijar el precio.
+
+\section{Evaluación del modelo final}\label{sec:res_final}
+
+El modelo final, LightGBM con las variables ampliadas y la corrección por texto, obtiene en el conjunto de prueba un MAE de 73.322 €, un RMSE de 165.888 €, un error porcentual mediano del 15,1\,\% y un $R^2$ en euros de 0,780. En escala logarítmica, la que utiliza el modelo y gran parte de la literatura, el $R^2$ es de 0,870 y el RMSE de 0,277. La diferencia entre las dos escalas se debe a que el $R^2$ en euros depende del error al cuadrado y lo dominan las viviendas más caras: las diez con mayor error, un 0,7\,\% del conjunto de prueba y todas de 1,5 millones de euros o más, acumulan el 51\,\% del error cuadrático. En esta sección se comprueba hasta qué punto estos resultados son sólidos, se analiza el efecto de la corrección de Duan, se evalúan los intervalos de predicción y se estudia cómo construye el modelo sus predicciones, tanto para viviendas concretas como en distintas zonas de Andalucía.
+
+\subsection{Variables que determinan el precio}\label{sec:res_shap}
+
+La Figura~\ref{fig:res_importancia_final} muestra la importancia de las variables del modelo final según los valores SHAP. Las dos más importantes describen el tamaño de la vivienda: la superficie y el número de baños, que pesan más que las habitaciones porque distinguen mejor las viviendas de mayor categoría. Les siguen la piscina, la distancia a la costa, el valor medio de compraventa del MIVAU, la latitud y el garaje. En conjunto, las variables de ubicación y de contexto procedentes de fuentes oficiales suman una parte importante de la explicación. Los efectos tienen la dirección esperada: más superficie, más baños, piscina o un mercado más activo aumentan el precio, y la latitud lo reduce, de modo que el modelo ha aprendido por sí solo el gradiente entre la costa y el interior. El análisis confirmó también la decisión de entrenar un único modelo para pisos y casas, ya que el efecto de la superficie sigue prácticamente la misma curva en ambos grupos (Anexo~\ref{anx:resultados}).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\textwidth]{figuras/mejora/06_importancia_shap_ampliado.png}
+\caption{Importancia de las variables del modelo final, medida como la contribución media absoluta (SHAP) al logaritmo del precio. En naranja, las variables añadidas en la ampliación.}
+\label{fig:res_importancia_final}
+\end{figure}
+
+\subsection{Solidez de los resultados}\label{subsec:res_bootstrap}
+
+Los intervalos de confianza del MAE de prueba, obtenidos con \textit{bootstrap}, son anchos, de unos $\pm$7.000--8.000 €, por la cola de viviendas caras, y los de los modelos de \textit{boosting} se solapan (Anexo~\ref{anx:resultados}). El \textit{bootstrap} pareado, que compara dos modelos sobre las mismas viviendas, es mucho más preciso (Tabla~\ref{tab:res_pareado}). La mejora del modelo final respecto al inicial es significativa en las tres métricas: reduce el MAE en 7.877 €, con un intervalo de entre 4.467 y 11.093 €. La corrección por texto mejora de forma significativa el MAE y el $R^2$, pero no el error porcentual mediano, por lo que su ligero empeoramiento en los tramos centrales es compatible con el azar. Entre algoritmos, con las variables ampliadas LightGBM y XGBoost son estadísticamente indistinguibles, mientras que la ventaja sobre la regresión lineal es amplia e inequívoca. En este problema, la elección de las variables tiene mucho más impacto que la elección entre algoritmos de \textit{boosting}.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Comparaciones entre modelos mediante \textit{bootstrap} pareado en el conjunto de prueba. Se muestra la diferencia de MAE del primer modelo respecto al segundo, con su intervalo de confianza del 95\,\%, y si la diferencia es significativa en cada métrica.}
+\label{tab:res_pareado}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}l r c ccc@{}}
+\toprule
+ & & & \multicolumn{3}{c}{\textbf{¿Significativa?}} \\
+\cmidrule(l){4-6}
+\textbf{Comparación} & \textbf{$\Delta$ MAE (€)} & \textbf{IC 95\,\%} & \textbf{MAE} & $\boldsymbol{R^2}$ & \textbf{MdAPE} \\
+\midrule
+Final vs.\ LightGBM inicial & $-$7.877 & [$-$11.093; $-$4.467] & Sí & Sí & Sí \\
+LightGBM ampliado vs.\ inicial & $-$6.363 & [$-$9.217; $-$3.110] & Sí & No & Sí \\
+Final vs.\ LightGBM ampliado & $-$1.514 & [$-$2.854; $-$220] & Sí & Sí & No \\
+\midrule
+LightGBM vs.\ XGBoost (ampliados) & $-$951 & [$-$2.561; +604] & No & No & No \\
+LightGBM vs.\ CatBoost (ampliados) & $-$3.173 & [$-$5.595; $-$975] & Sí & No & Sí \\
+LightGBM vs.\ XGBoost (iniciales) & +2.030 & [+650; +3.519] & Sí & Sí & No \\
+LightGBM vs.\ regresión lineal & $-$23.482 & [$-$28.894; $-$18.671] & Sí & Sí & Sí \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Corrección de Duan}\label{subsec:res_duan}
+
+Como se explicó en la Sección~\ref{subsec:metricas}, al deshacer el logaritmo el modelo estima el precio mediano y no el medio. La Tabla~\ref{tab:res_duan} muestra el efecto de la corrección de Duan \cite{duan1983smearing}, con el factor calculado a partir de los residuos fuera de muestra del entrenamiento, tanto global como por tipo de vivienda, ya que los residuos de las casas tienen más dispersión que los de los pisos. Como cabe esperar, al estimar la media mejoran las métricas cuadráticas: con el factor por grupo, el $R^2$ en euros sube de 0,780 a 0,791 y el RMSE baja un 2,5\,\%. A cambio, empeoran las métricas que se minimizan con la mediana: el MAE sube un 0,6\,\% y el error porcentual mediano pasa del 15,1\,\% al 15,8\,\%. La validación cruzada muestra la misma tendencia. La corrección reduce también el sesgo agregado: la suma de los precios predichos pasa de quedar un 6,1\,\% por debajo de la suma de los precios reales a solo un 2,0\,\%.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Efecto de la corrección de Duan sobre el modelo final en el conjunto de prueba. En negrita, el mejor valor de cada columna.}
+\label{tab:res_duan}
+\begin{tabular}{@{}l cccc@{}}
+\toprule
+\textbf{Predicción} & $\boldsymbol{R^2}$ & \textbf{RMSE (€)} & \textbf{MAE (€)} & \textbf{MdAPE} \\
+\midrule
+Mediana (sin corrección, modelo final) & 0,780 & 165.888 & \textbf{73.322} & \textbf{15,1\,\%} \\
+Duan global (factor 1,041) & 0,788 & 162.643 & 73.804 & 15,5\,\% \\
+Duan por grupo (casas 1,059; pisos y otros 1,029) & \textbf{0,791} & \textbf{161.693} & 73.730 & 15,8\,\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Las dos predicciones responden a preguntas distintas. La mediana, que se mantiene como predicción principal, es la referencia adecuada para una vivienda concreta y es coherente con los intervalos de predicción, que se construyen a partir de cuantiles. La versión corregida es preferible cuando interesa el valor medio, por ejemplo para estimar el valor total de un conjunto de viviendas.
+
+\subsection{Intervalos de predicción}\label{subsec:res_intervalos}
+
+Los intervalos de predicción conformales están bien calibrados a nivel global: en el conjunto de prueba, el intervalo del 80\,\% contiene el precio real en el 79,6\,\% de las viviendas y el del 90\,\% en el 91,0\,\%, y la calibración se mantiene por tipo de vivienda (Figura~\ref{fig:res_intervalos}). Los intervalos son anchos: para un piso, el del 80\,\% va de un 25\,\% por debajo a un 33\,\% por encima del precio predicho, y para una casa, de un 32\,\% por debajo a un 47\,\% por encima. Reflejan de forma honesta la incertidumbre de estimar un precio solo con la información de un anuncio. La calibración es menos homogénea por tramos de precio: la cobertura alcanza un 85\,\% en los quintiles centrales, pero baja al 69,5\,\% en el más barato y al 72,9\,\% en el más caro, la misma regresión hacia la media observada en todo el capítulo. Es coherente con la teoría, ya que la predicción conformal garantiza la cobertura en promedio, pero no en cada subgrupo.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figuras/robustez/06_intervalos_prediccion.png}
+\caption{Intervalos de predicción del 80\,\% y del 90\,\% para 70 viviendas del conjunto de prueba ordenadas por precio predicho (izquierda) y cobertura del intervalo del 80\,\% por quintil de precio real (derecha).}
+\label{fig:res_intervalos}
+\end{figure}
+
+\subsection{Explicaciones de predicciones individuales}\label{subsec:res_local}
+
+La Figura~\ref{fig:res_local} muestra la descomposición SHAP de las tres viviendas seleccionadas con las reglas de la Sección~\ref{sec:interpretabilidad}, partiendo del valor base del modelo, unos 245.000 €. La vivienda (a), un piso de 82 m² en Algeciras, se predice casi exactamente: la piscina, el garaje y el estado reformado compensan tener un solo baño, y la corrección por texto añade un 9\,\%, señal de que la descripción contiene información sobre su calidad. La vivienda (b), un piso de 110 m² en Aguilar de la Frontera anunciado en 58.000 €, se sobrestima un 51\,\%: el modelo ya rebaja mucho el precio por la ubicación, pero el anuncio describe una vivienda que en ese municipio debería costar más, y un precio tan bajo apunta a algo que no recoge, como su estado real o la necesidad de vender. La vivienda (c), una casa de 365 m² con piscina en Linares anunciada en 480.000 €, se infravalora un 38\,\%: es excepcional para un mercado de interior con precios bajos y el modelo la acerca al nivel de la zona. Los casos (b) y (c) ilustran el mecanismo de la regresión hacia la media: los mayores errores aparecen en viviendas atípicas para su ubicación.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figuras/robustez/01_explicaciones_locales.png}
+\caption{Explicación SHAP de tres predicciones del modelo final: (a) una vivienda típica bien predicha, (b) una vivienda barata sobrestimada y (c) una vivienda cara infravalorada. Las barras naranjas aumentan el precio y las azules lo reducen.}
+\label{fig:res_local}
+\end{figure}
+
+\subsection{Diferencias territoriales}\label{subsec:res_territorio}
+
+Los factores principales son comunes a toda Andalucía, pero su peso cambia de forma coherente con la geografía del mercado (Figura~\ref{fig:res_costa_interior}). En el interior pesa más el contexto municipal, como el número de compraventas, la población, la renta y la distancia a la capital: lejos de la costa, el municipio explica una parte mayor de las diferencias de precio. En la costa pesan más la latitud y las compraventas por habitante, un indicador indirecto de la presión turística. Por provincias, en Jaén y Córdoba la superficie pesa bastante menos que en el resto y el valor medio de compraventa más, porque las diferencias entre municipios son grandes en relación con las diferencias entre viviendas. Entre los equipamientos, la piscina es el que más aumenta el precio, en torno a un 11\,\% tanto en la costa como en el interior (Anexo~\ref{anx:resultados}).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{figuras/robustez/02_importancia_costa_interior.png}
+\caption{Peso relativo de las principales variables del modelo final en la costa (a menos de 10 km del mar) y en el interior, como porcentaje de la importancia SHAP total de cada zona.}
+\label{fig:res_costa_interior}
+\end{figure}
+
+\section{Discusión}\label{sec:discusion}
+
+En esta última sección se interpretan los resultados en conjunto: se contrastan con la hipótesis planteada al inicio del trabajo, se comparan con los estudios revisados en el estado del arte y se señalan sus principales limitaciones.
+
+\subsection{Contraste con la hipótesis de trabajo}\label{subsec:hipotesis}
+
+La hipótesis de trabajo tenía tres partes. La primera planteaba que los modelos capaces de representar relaciones no lineales, especialmente los de \textit{gradient boosting}, superarían a la regresión lineal. Los resultados la confirman con claridad. Con las variables iniciales, LightGBM redujo el MAE en torno a un 23\,\% respecto a la regresión lineal y el error porcentual mediano bajó del 23,0\,\% al 16,4\,\%, una diferencia que el \textit{bootstrap} pareado muestra como amplia y significativa. Random Forest también superó a la regresión lineal, pero quedó claramente por detrás de los tres algoritmos de \textit{boosting}. Entre estos tres, sin embargo, no se encontraron diferencias relevantes, lo que matiza la hipótesis: lo importante es el tipo de modelo, y no tanto la implementación concreta.
+
+La segunda parte de la hipótesis esperaba que combinar las características de la vivienda con variables de localización y de entorno mejorara las predicciones. También se cumple, y es probablemente el resultado más relevante del trabajo. Las variables procedentes del INE y del MIVAU tienen un peso importante en el modelo inicial, y las variables añadidas en la fase de ampliación, sobre todo la distancia a la costa y los indicadores extraídos del texto, redujeron el error de forma significativa. De hecho, la mejora conseguida con las variables, de casi un 10\,\% en el MAE de prueba, es mucho mayor que cualquier diferencia entre algoritmos. En este problema, por tanto, el esfuerzo dedicado a obtener e integrar buena información ha resultado más rentable que el dedicado a elegir el modelo.
+
+La tercera parte se refería a la coherencia de las variables más influyentes con la literatura. El análisis SHAP muestra que el modelo se apoya en los factores que la literatura y el sentido común señalan como determinantes del precio: el tamaño de la vivienda, medido por la superficie y el número de baños, su ubicación y el nivel de precios de su entorno, y equipamientos como la piscina o el garaje. Además, los efectos van en la dirección esperada, y algunos de ellos, como el gradiente de precios entre la costa y el interior, los ha aprendido el modelo sin que se le indicaran de forma explícita. Que la explicación del modelo sea razonable es importante, porque aumenta la confianza en que sus predicciones no se basan en relaciones espurias de los datos.
+
+\subsection{Comparación con otros trabajos}\label{subsec:comparacion_literatura}
+
+Los resultados coinciden con la tendencia general de la literatura revisada, en la que los modelos basados en árboles, y en particular los de \textit{gradient boosting}, superan de forma sistemática a los modelos hedónicos lineales \cite{moragarcia2022housing, houseprice_survey2023, gutierrez2026andalusia}. La comparación directa de las métricas, sin embargo, debe hacerse con cuidado, porque cada estudio utiliza datos, ámbitos y escalas de evaluación diferentes. Por ejemplo, el $R^2$ superior a 0,91 que obtienen Mora-Garcia et al. \cite{moragarcia2022housing} está expresado en escala logarítmica, como indica su RMSE de 0,18. En esa misma escala, el modelo final de este trabajo alcanza un $R^2$ de 0,870 y un RMSE de 0,277, valores del mismo orden y algo inferiores, lo que es razonable en un ámbito de ocho provincias con mercados muy distintos. El $R^2$ de 0,780 que se da como resultado principal se calcula en euros, una escala en la que las viviendas más caras penalizan mucho más el resultado.
+
+La referencia más comparable es el estudio de Gutiérrez et al. sobre Sevilla \cite{gutierrez2026sevilla}, que también trabaja con precios de oferta de anuncios. Su modelo Random Forest obtiene, en validación cruzada, un MAPE del 19,6\,\%, del mismo orden que el 20,6\,\% del modelo final de este trabajo en el conjunto de prueba (21,3\,\% en validación cruzada). Hay que tener en cuenta, no obstante, que ese estudio se limita a una única ciudad, mientras que este cubre 156 municipios de las ocho provincias andaluzas, con mercados tan distintos como la Costa del Sol o los municipios del interior de Jaén. Predecir con un error similar en un ámbito mucho más heterogéneo es un resultado positivo, aunque también es cierto que Gutiérrez et al. disponen de variables socioeconómicas a nivel de sección censal, más detalladas que las municipales utilizadas aquí.
+
+El análisis territorial también concuerda con lo observado por Gutiérrez et al. en seis ciudades andaluzas \cite{gutierrez2026andalusia}: las características estructurales de la vivienda mantienen su importancia en todas las zonas, mientras que el peso de las variables de localización y de contexto varía de una zona a otra. Este trabajo amplía esa observación a todo el territorio, mostrando que en el interior pesa más el contexto municipal y en la costa la posición concreta de la vivienda. Por último, la mejora obtenida con la información de las descripciones es coherente con trabajos como el de Baur et al. \cite{baur2023automated}, que también encuentran que el texto de los anuncios contiene información útil para la valoración. En este caso, además, se ha comprobado que la forma de incorporar esa información importa: utilizar el texto para corregir el error del modelo tabular funcionó mejor que añadirlo directamente como variables.
+
+\subsection{Limitaciones}\label{subsec:limitaciones}
+
+Los resultados deben interpretarse teniendo en cuenta varias limitaciones. La más importante es que el modelo predice precios de oferta y no precios de transacción. Como se vio en el análisis exploratorio, el precio de oferta supera de forma sistemática al valor de compraventa que publica el MIVAU, por lo que el modelo estima lo que pide el vendedor y no lo que finalmente se paga. Además, el precio de oferta incluye decisiones del propio vendedor, como fijar un precio de salida optimista o rebajarlo por necesidad de vender, que ninguna variable del anuncio puede recoger.
+
+En segundo lugar, la principal limitación del modelo, la regresión hacia la media en los extremos de precio, se ha reducido pero no se ha eliminado. Tras la ampliación, el modelo sigue sobrestimando el quintil más barato en torno a un 13\,\% e infravalorando el más caro en torno a un 11\,\%, y los intervalos de predicción cubren menos de lo previsto en esos extremos. Como mostraron las explicaciones locales, estos errores se concentran en viviendas atípicas para su entorno, cuyo precio depende de información que el anuncio no contiene, como el estado real o la calidad de los acabados.
+
+Los experimentos de la Sección~\ref{subsec:res_alternativas} refuerzan esta interpretación: ni el precio de las viviendas cercanas, ni separar los modelos por tramos de precio, ni un modelo de lenguaje más potente reducen el error. Lo que falta no es información sobre la ubicación ni un modelo más complejo, sino información sobre la propia vivienda y sobre la decisión de precio del vendedor.
+
+En tercer lugar, la muestra tiene limitaciones de representatividad. Procede de un único portal, se concentra en los municipios con más oferta y se recogió en un periodo concreto, entre septiembre y noviembre de 2026. Además, para garantizar la calidad de la información solo se conservaron los anuncios con ficha de detalle validada, y en la extracción inicial se perdieron con mayor frecuencia los anuncios más baratos. Aunque la extracción específica de las capitales permitió una cobertura territorial razonable, el modelo no debe aplicarse sin precaución a municipios o tipos de vivienda poco representados en los datos.
+
+Por último, algunas decisiones metodológicas tienen efectos que conviene señalar. Los términos de texto se eligieron revisando los errores sobre el conjunto de entrenamiento, lo que puede hacer la validación cruzada ligeramente optimista, aunque el conjunto de prueba confirma la mejora. Los valores SHAP describen cómo utiliza el modelo cada variable, pero no permiten extraer conclusiones causales. Y el modelo final depende de un modelo de lenguaje para calcular la corrección por texto, lo que complica su uso práctico frente a la alternativa sin corrección. Estas limitaciones, junto con las posibles formas de superarlas, se retoman en las líneas de trabajo futuro del capítulo siguiente.
+
+\bibliographystyle{plain}
+\bibliography{bibliografia}
+
+\appendix
+\addto\captionsspanish{\renewcommand{\appendixname}{Anexo}}
+
+\chapter{Trabajos relacionados}\label{anx:literatura}
+
+\begin{table}[H]
 \centering
 \caption{Comparación de trabajos relevantes sobre predicción y valoración inmobiliaria.}
 \label{tab:literatura_inmobiliaria}
@@ -579,76 +1144,23 @@ Random Forest ($R^2=0,870$; MAE = 32.143,9~€; RMSE = 47.101,8~€).
 \end{tabularx}
 \end{table}
 
-La comparación muestra que los trabajos más próximos al presente TFM combinan progresivamente modelos tradicionales y técnicas de aprendizaje automático, incorporando además variables espaciales, socioeconómicas y herramientas de interpretabilidad. También se observa que no todos los estudios utilizan la misma variable objetivo, ya que algunos trabajan con precios de oferta, otros con precios inmobiliarios obtenidos de anuncios y otros con valores de tasación. Esta diferencia refuerza la necesidad de interpretar los resultados de cada estudio dentro de su propio contexto.
+\chapter{Obtención e integración de los datos}\label{anx:obtencion}
 
-\chapter{Materiales y métodos}
-\label{cap:metodos}
+Este anexo amplía la descripción de la obtención de los datos de la Sección~\ref{sec:obtencion}.
 
-En este capítulo se describe cómo se ha desarrollado el trabajo, desde la obtención de los datos hasta la construcción del modelo final. Para cada fase se explican las decisiones tomadas, las alternativas que se consideraron y los motivos por los que se descartaron. Los resultados obtenidos se presentan en el Capítulo \ref{cap:resultados}.
-
-Todo el código se ha desarrollado en Python y está disponible en un repositorio de GitHub \cite{aroca2026repo} organizado en scripts (carpeta \texttt{src/}), que realizan cada paso del proceso, y en notebooks de Jupyter, que analizan los resultados y generan las figuras incluidas en esta memoria.
-
-\section{Diseño general del trabajo}
-\label{sec:diseno}
-
-Antes de empezar la implementación se definió el flujo completo del trabajo y los requisitos que debía cumplir. La Figura \ref{fig:diagrama_bloques} resume este diseño, que se organiza en tres fases. En la primera se construye el conjunto de datos: se obtienen los anuncios de Fotocasa, se enriquecen con información de fuentes oficiales, se limpian y se analizan de forma exploratoria. En la segunda se preparan las variables, se entrenan y ajustan los modelos, se evalúan y se amplían con nuevas variables y con redes neuronales. En la tercera se construye el modelo final y se estudia su robustez y su interpretación.
-
-\input{diagrama_bloques}
-
-Además del flujo, en esta fase de diseño se fijaron una serie de requisitos que han guiado todas las decisiones posteriores. El primero es que el conjunto de datos cubriera las ocho provincias andaluzas con un número suficiente de viviendas en cada capital, ya que uno de los objetivos es estudiar las diferencias territoriales. El segundo es que el conjunto de prueba se reservara desde el principio y no interviniera en ninguna decisión, de forma que la evaluación final fuera una estimación honesta del rendimiento. Por eso, la selección de variables, el ajuste de hiperparámetros y la elección del modelo se han basado siempre en validación cruzada sobre el conjunto de entrenamiento.
-
-El tercer requisito es que todos los modelos se compararan bajo el mismo procedimiento: las mismas variables, la misma partición y las mismas métricas. El cuarto es que los resultados se expresaran en euros, la escala en la que se interpreta el precio de una vivienda, aunque los modelos se entrenen sobre una transformación logarítmica. Por último, el trabajo debía ser reproducible: el código está versionado, las semillas aleatorias están fijadas, la partición de entrenamiento y prueba se guarda en el repositorio y las versiones de las librerías utilizadas quedan registradas.
-
-\section{Obtención de los datos de Fotocasa}
-\label{sec:obtencion}
-
-La fuente principal del trabajo son los anuncios de venta de vivienda publicados en Fotocasa. Se eligió este portal porque tiene una cobertura amplia en toda Andalucía, ofrece para cada anuncio un número elevado de características estructuradas (superficie, habitaciones, baños, planta, estado, equipamiento, coordenadas, etc.) y su contenido es accesible sin necesidad de registro. Al no disponer de un conjunto de datos público y actualizado que cubriera toda Andalucía con este nivel de detalle, se optó por construir un conjunto propio mediante técnicas de \textit{web scraping}.
+\section{Extracción de los anuncios}
 
 La extracción se ha implementado con Selenium, que permite controlar un navegador y cargar páginas cuyo contenido se genera de forma dinámica, y con BeautifulSoup para leer el contenido de cada página. Como punto de partida se utilizó el repositorio público de Benítez García \cite{benitez_fotocasa_scraper}, que se ha ampliado y reorganizado de forma considerable para adaptarlo a este trabajo: cobertura de las ocho provincias, búsqueda automática de municipios y zonas, división de las búsquedas demasiado grandes, puntos de control para poder reanudar la extracción tras un fallo y eliminación de anuncios duplicados, entre otras mejoras.
-
-\subsection{Extracción en dos fases y pérdida de anuncios}
 
 El proceso se diseñó inicialmente en dos fases. En la primera se recorren los listados de resultados de cada provincia y se guardan los datos básicos que aparecen en la previsualización de cada anuncio, como el precio, la superficie o el número de habitaciones. En la segunda se visita la ficha de detalle de cada anuncio para obtener el resto de características, la descripción completa y las coordenadas. Para asegurar que la ficha visitada corresponde realmente al anuncio del listado, cada ficha se valida comparando su identificador y sus datos básicos con los obtenidos en la primera fase.
 
 Este planteamiento presentó un problema importante. Fotocasa es un portal con mucho movimiento y, en el tiempo que pasaba entre la extracción del listado de una provincia y la visita a sus fichas de detalle, una parte de los anuncios ya había sido retirada. En los listados provinciales llegó a perderse en torno al 27\,\% de los anuncios. Además, esta pérdida no era aleatoria: los anuncios retirados eran con más frecuencia los más baratos, probablemente porque se venden antes. Utilizar solo los anuncios con ficha de detalle introducía, por tanto, un sesgo de selección, mientras que utilizar también los que solo tenían datos de previsualización obligaba a trabajar con muchas variables incompletas.
 
-Esta situación se consultó con el director del trabajo, y se decidió utilizar únicamente los anuncios con ficha de detalle validada, priorizando la calidad y la homogeneidad de las variables, y reforzar al mismo tiempo la muestra de las capitales de provincia, donde se concentra buena parte del mercado y donde el número de anuncios disponibles era menor de lo deseable.
-
-\subsection{Extracción específica de las capitales}
-
-Para las capitales se desarrolló un segundo programa que extrae la previsualización y la ficha de detalle de cada anuncio de forma consecutiva, en lugar de en dos fases separadas. Al visitar la ficha inmediatamente después de encontrar el anuncio en el listado, la pérdida por retirada se redujo del 27\,\% a solo un 0,5\,\%. El programa recorre las zonas de cada capital repartiendo un cupo de anuncios entre ellas, con el objetivo de obtener alrededor de 150 anuncios válidos por capital distribuidos por toda la ciudad y no concentrados en unos pocos barrios. Tras la limpieza, todas las capitales cuentan con al menos 142 viviendas, por encima del mínimo de 100 acordado con el director.
-
-Uniendo las dos extracciones y eliminando los anuncios repetidos se obtuvieron 10.857 anuncios únicos, de los cuales 7.923 tienen la ficha de detalle validada y son los que pasan a las siguientes fases. Los datos se recogieron entre septiembre y noviembre de 2026, por lo que representan la oferta de ese periodo concreto.
-
-\subsection{Aspectos éticos de la extracción}
+Para las capitales se desarrolló un segundo programa que extrae la previsualización y la ficha de detalle de cada anuncio de forma consecutiva, en lugar de en dos fases separadas. Al visitar la ficha inmediatamente después de encontrar el anuncio en el listado, la pérdida por retirada se redujo del 27\,\% a solo un 0,5\,\%. El programa recorre las zonas de cada capital repartiendo un cupo de anuncios entre ellas, con el objetivo de obtener alrededor de 150 anuncios válidos por capital distribuidos por toda la ciudad y no concentrados en unos pocos barrios. Tras la limpieza, todas las capitales cuentan con al menos 142 viviendas.
 
 Durante la extracción se tuvieron en cuenta los aspectos éticos planteados en la Sección \ref{s:etic}. Solo se han recogido datos de los anuncios y de las viviendas, sin almacenar nombres, teléfonos ni otros datos de contacto de los anunciantes. Los datos se han utilizado exclusivamente con fines académicos y no se publican en el repositorio del trabajo, que contiene el código necesario para reproducir el proceso pero no los anuncios extraídos. Las coordenadas que ofrece el portal son aproximadas, por lo que tampoco permiten identificar la dirección exacta de una vivienda.
 
-\section{Fuentes complementarias e integración}\label{sec:fuentes}
-
-Los anuncios de Fotocasa describen bien la vivienda, pero dicen poco del lugar donde se encuentra más allá de la provincia, el municipio y unas coordenadas aproximadas. Dos viviendas casi idénticas pueden tener precios muy distintos según el municipio en el que estén, y una parte de esa diferencia se explica por características del propio municipio: su tamaño, el dinamismo de su mercado o el nivel de renta de sus habitantes. Por eso se decidió completar los datos del portal con fuentes públicas oficiales, todas ellas de acceso libre y con una cobertura que alcanza a todos los municipios presentes en la muestra. La Tabla~\ref{tab:fuentes} resume qué aporta cada una.
-
-\begin{table}[H]
-\centering
-\small
-\caption{Fuentes de datos complementarias y variables que aportan a cada anuncio.}
-\label{tab:fuentes}
-\begin{tabularx}{\textwidth}{@{}l>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X l@{}}
-\toprule
-\textbf{Fuente} & \textbf{Datos utilizados} & \textbf{Variables derivadas} & \textbf{Nivel} \\
-\midrule
-MIVAU & Tablas 2.3 y 2.4: compraventas de vivienda nueva y de segunda mano (3T~2025--2T~2026) & Compraventas en los últimos cuatro trimestres y compraventas por cada 1.000 habitantes & Municipio \\
-\addlinespace
-MIVAU & Tablas 3.3.1 y 3.3.2: valor medio de las compraventas de vivienda libre & Valor medio de referencia, nueva o de segunda mano según el anuncio & Provincia \\
-\addlinespace
-INE (Padrón) & Población a 1 de enero de 2025 & Población del municipio & Municipio \\
-\addlinespace
-INE (ADRH) & Renta neta media por persona, 2024 & Renta del municipio & Municipio \\
-\addlinespace
-Natural Earth & Línea de costa (escala 1:10 millones) & Distancia a la costa y a la capital de provincia & Vivienda \\
-\bottomrule
-\end{tabularx}
-\end{table}
+\section{Fuentes complementarias}\label{sec:fuentes}
 
 La primera fuente es el Ministerio de Vivienda y Agenda Urbana (MIVAU), que publica en su Boletín Online las estadísticas de transacciones inmobiliarias elaboradas a partir de los datos notariales \cite{mivau_transacciones}. De ahí se tomaron dos tipos de información. Por un lado, el número de compraventas de vivienda nueva y de segunda mano de cada municipio, sumadas en los cuatro últimos trimestres publicados para evitar el efecto de la estacionalidad. Esta cifra se dividió además por la población para obtener las compraventas por cada 1.000 habitantes, que sirve como medida de lo activo que es el mercado de un municipio en relación con su tamaño. Por otro lado, el valor medio de las compraventas de vivienda libre de cada provincia. Como este valor es distinto para la vivienda nueva y para la usada, a cada anuncio se le asignó el que le corresponde: el de vivienda nueva si el anuncio es de obra nueva o tiene menos de un año, y el de segunda mano en el resto de casos. Es importante notar que estas variables describen precios de transacción y no precios de oferta, por lo que no equivalen a la variable que se quiere predecir, sino que aportan una referencia externa del nivel del mercado en cada provincia.
 
@@ -656,7 +1168,7 @@ La segunda fuente es el Instituto Nacional de Estadística (INE). Del Padrón co
 
 Por último, para medir la cercanía al mar se utilizó la línea de costa de Natural Earth \cite{naturalearth}, un conjunto de datos cartográficos de dominio público. Se recortó al litoral andaluz y a los tramos vecinos del Algarve y de Murcia, de modo que las viviendas cercanas a los límites de la comunidad no queden artificialmente lejos del mar. A partir de las coordenadas de cada anuncio se calculó su distancia a la costa y a la capital de su provincia. Para ello se proyectaron las coordenadas a kilómetros con una proyección equirrectangular centrada en la latitud de Andalucía, que a esta escala comete un error inferior al 1\,\% frente a la distancia geodésica y es mucho más sencilla de calcular. Las variables de renta y de distancia no formaban parte del planteamiento inicial; se incorporaron en la fase de mejora del modelo, como se explica más adelante, pero se describen aquí por ser también fuentes externas.
 
-\subsection{Cruce de las fuentes por código de municipio}\label{subsec:cruce}
+\section{Cruce de las fuentes por código de municipio}\label{anx:cruce}\label{subsec:cruce}
 
 Unir estas fuentes con los anuncios resultó más laborioso de lo esperado, porque cada una escribe el nombre de los municipios a su manera. El INE coloca el artículo al final («Cuervo de Sevilla, El»), el MIVAU lo pone entre paréntesis («Cuervo de Sevilla (El)») y Fotocasa lo escribe en el orden natural, además de añadir en algunos casos la palabra «Capital». Un cruce directo por nombre habría dejado sin datos a una parte de los anuncios, así que se optó por usar como clave común el código oficial de municipio del INE, que es único y estable.
 
@@ -664,116 +1176,23 @@ Para llegar a ese código, los nombres de las tres fuentes se normalizaron de la
 
 El resultado fue satisfactorio: el 99,6\,\% de los 10.857 anuncios extraídos quedó asociado a un código de municipio. Los 39 restantes procedían de una sección del portal («Pisos de segunda mano») que no corresponde a ningún municipio, y se descartaron después en la limpieza. Una vez asignado el código, la unión con la población, las compraventas y la renta fue inmediata y sin pérdidas, y el valor medio provincial se pudo asignar al 100\,\% de los anuncios.
 
-\section{Limpieza y preparación del conjunto de datos}\label{sec:limpieza}
-
-Los datos de un portal inmobiliario no están pensados para entrenar modelos, sino para que un comprador los lea. Esto se nota en muchos detalles: anuncios repetidos, campos que el anunciante deja vacíos, superficies de parcela introducidas como superficie construida o precios simbólicos que en realidad corresponden a una subasta. Antes de analizar nada fue necesario, por tanto, filtrar los anuncios que no representaban una vivienda en venta en el mercado libre y transformar las variables a un formato que los modelos pudieran utilizar.
-
-\subsection{Reglas de filtrado}\label{subsec:reglas}
-
-La limpieza se organizó como una secuencia de once reglas que se aplican siempre en el mismo orden. Cada una tiene un motivo concreto, y el código genera un informe con el número de anuncios que elimina, de forma que el proceso se puede revisar y repetir. Los umbrales numéricos están reunidos en un único lugar del código para poder justificarlos y, si fuera necesario, modificarlos sin tocar el resto. La Tabla~\ref{tab:limpieza} muestra el efecto de cada regla.
-
-\begin{table}[H]
-\centering
-\small
-\caption{Reglas de limpieza en orden de aplicación y anuncios eliminados por cada una.}
-\label{tab:limpieza}
-\begin{tabularx}{\textwidth}{@{}r>{\raggedright\arraybackslash}p{4.6cm}>{\raggedright\arraybackslash}X rr@{}}
-\toprule
-\textbf{\#} & \textbf{Regla} & \textbf{Motivo} & \textbf{Elim.} & \textbf{Quedan} \\
-\midrule
-  & Anuncios extraídos & & & 10.857 \\
-1 & Ficha de detalle no validada & Criterio acordado con el tutor (Sección~\ref{sec:obtencion}) & 2.934 & 7.923 \\
-2 & Municipio no identificado & Sección del portal sin municipio asociado & 31 & 7.892 \\
-3 & Finca rústica & Superficies y precios no comparables con una vivienda & 368 & 7.524 \\
-4 & Disponibilidad fuera de mercado & Subasta, nuda propiedad u ocupada según el portal & 163 & 7.361 \\
-5 & Ocupada según el texto & Misma situación, indicada solo en la descripción & 81 & 7.280 \\
-6 & Sin precio o superficie & Falta la variable objetivo o la superficie & 51 & 7.229 \\
-7 & Precio fuera de rango & Fuera de 20.000--5.000.000 € & 37 & 7.192 \\
-8 & Superficie fuera de rango & Fuera de 15--1.500 m² & 135 & 7.057 \\
-9 & Precio por m² incoherente & Fuera de 200--20.000 €/m² & 59 & 6.998 \\
-10 & Habitaciones o baños imposibles & Más de 15 habitaciones o 10 baños & 10 & 6.988 \\
-11 & Anuncio duplicado & Misma vivienda publicada varias veces & 225 & \textbf{6.763} \\
-\bottomrule
-\end{tabularx}
-\end{table}
-
-La regla que más anuncios elimina es la primera, que conserva solo los anuncios cuya ficha de detalle se pudo validar. Como ya se explicó en la Sección~\ref{sec:obtencion}, se decidió junto con el tutor trabajar únicamente con estos anuncios, porque el resto no tenía la información completa de la vivienda. La segunda regla elimina los anuncios de la sección del portal que no corresponde a ningún municipio, que ya habían quedado sin código en el cruce con las fuentes oficiales.
-
-Las reglas 3, 4 y 5 eliminan anuncios cuyo precio no es comparable con el de una vivienda normal en venta. Las fincas rústicas tienen superficies y precios que responden a la explotación del terreno más que a la vivienda, y quedan fuera del alcance del trabajo. Lo mismo ocurre con las subastas, las ventas de nuda propiedad y las viviendas ocupadas, cuyo precio está rebajado por motivos ajenos a sus características. Al revisar los anuncios con mayor error de los primeros modelos se vio que muchas viviendas ocupadas no estaban marcadas como tales en el campo de disponibilidad, sino solo en el texto («vivienda ocupada», «sin posesión», etc.). Por eso se añadió la regla 5, que busca estas expresiones en el título y la descripción. Todas las coincidencias se revisaron a mano para comprobar que no había frases negativas del tipo «no está ocupada».
-
-Las reglas 6 a 10 se ocupan de valores ausentes o poco plausibles. Los umbrales se eligieron con un criterio conservador, para eliminar errores evidentes sin recortar la parte alta o baja del mercado. Por ejemplo, un precio inferior a 20.000 € suele corresponder a una plaza de garaje o a una cuota mensual, y una superficie construida de más de 1.500 m² casi siempre es la superficie de la parcela introducida en el campo equivocado. La regla del precio por metro cuadrado permite detectar incoherencias que no se ven mirando cada variable por separado, como una vivienda de 50 m² anunciada por un precio propio de un chalé.
-
-Por último, se eliminaron los duplicados. Un mismo inmueble aparece a menudo varias veces, publicado por distintas inmobiliarias o extraído en dos momentos diferentes, y con identificadores distintos. Se consideraron duplicados los anuncios que coinciden en municipio, precio, superficie, habitaciones, baños y en el comienzo de la descripción, y de cada grupo se conservó la extracción más reciente. Tras aplicar las once reglas, el conjunto de datos final contiene 6.763 viviendas, el 85\,\% de los anuncios con ficha validada.
-
-\subsection{Construcción de las variables}\label{subsec:variables}
+\section{Construcción de las variables}\label{subsec:variables}
 
 Además de filtrar anuncios, fue necesario transformar muchas variables, porque Fotocasa ofrece la información de formas distintas según la página de la que procede. El caso más claro es el equipamiento. Características como el ascensor, la piscina o el aire acondicionado aparecen a veces en el listado de resultados y otras en la ficha de detalle, y ninguna de las dos fuentes es completa. Por eso se consideró que una vivienda tiene una característica si esta aparece en cualquiera de las dos. Otros extras, como la cocina equipada o el patio, solo aparecen en la ficha de detalle.
 
 Otras variables necesitaron una conversión más cuidadosa. La planta se convirtió en un número a partir de textos como «2ª planta» o «bajo», aceptando solo los valores sin ambigüedad. Se descubrió, por ejemplo, que el portal rellena con «+15 planta» pisos de edificios que claramente no tienen tantas alturas. La antigüedad, que el portal da por intervalos, se sustituyó por el punto medio de cada intervalo. Para los anuncios sin tipo de vivienda, que son sobre todo promociones de obra nueva, el tipo se dedujo del título. En las variables categóricas con valores ausentes, como el estado de conservación, la antigüedad o la orientación, se creó una categoría «Desconocido» en lugar de eliminar los anuncios. Así se conserva la muestra y se permite que el modelo aprenda si la ausencia de información está relacionada con el precio. Esta decisión es importante porque algunos campos tienen muchos huecos: el estado falta en el 31\,\% de los anuncios, la antigüedad en el 43\,\% y la planta en el 70\,\% de los pisos.
 
-Finalmente, se calculó el logaritmo del precio, que será la variable objetivo de los modelos por las razones que se exponen en la Sección~\ref{sec:eda}. También se calcularon el precio por metro cuadrado y la cuantía de la bajada de precio, pero estas dos variables se guardaron solo con fines descriptivos. Como se obtienen a partir del propio precio, usarlas como predictoras supondría darle al modelo parte de la respuesta, lo que se conoce como fuga de información (\textit{data leakage}).
+\chapter{Análisis exploratorio adicional}\label{anx:eda}
 
-\section{Análisis exploratorio}\label{sec:eda}
+Este anexo recoge figuras del análisis exploratorio que complementan las de la Sección~\ref{sec:eda}.
 
-Antes de entrenar ningún modelo se realizó un análisis exploratorio del conjunto de datos limpio. Su objetivo no era solo describir la muestra, sino tomar decisiones concretas para el modelado: qué transformación aplicar al precio, qué variables territoriales incluir, si convenía separar pisos y casas y cómo tratar los valores ausentes. El análisis completo se encuentra en el primer notebook del repositorio; en esta sección se recogen los resultados que más influyeron en el diseño posterior.
-
-La muestra final está formada por 6.763 viviendas repartidas por las ocho provincias andaluzas. Málaga es la provincia con más anuncios (1.641) y Huelva la que menos (533), pero todas cuentan con más de quinientas viviendas, lo que permite comparar entre provincias con cierta seguridad. Cuatro de cada diez viviendas son casas unifamiliares y el resto son pisos, apartamentos, áticos, dúplex, estudios o plantas bajas, que en adelante se agrupan como «pisos y otros».
-
-\subsection{La variable objetivo}\label{subsec:objetivo}
-
-El precio de oferta tiene una distribución muy asimétrica (Figura~\ref{fig:eda_precio}). La mediana es de 246.000 €, pero la media sube hasta 333.000 € por el efecto de una cola de viviendas muy caras que llega casi a los cinco millones. El coeficiente de asimetría es de 4,4. Al aplicar el logaritmo, la distribución pasa a ser prácticamente simétrica, con un coeficiente de 0,1.
+La Figura~\ref{fig:eda_m2_provincia} muestra la distribución del precio por metro cuadrado en cada provincia. Málaga destaca claramente sobre el resto, con una mediana de 3.676 €/m², mientras que Córdoba y Jaén no llegan a 1.100 €/m². La amplitud de las cajas confirma que dentro de cada provincia las diferencias son enormes, por lo que la provincia por sí sola explica poco.
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=\textwidth]{figuras/eda/01_distribucion_precio.png}
-\caption{Distribución del precio de oferta en euros y de su logaritmo.}
-\label{fig:eda_precio}
-\end{figure}
-
-Por este motivo se decidió que los modelos predijeran el logaritmo del precio y no el precio directamente. Además de corregir la asimetría, esta transformación tiene una ventaja práctica: hace que el modelo se fije en el error relativo. Equivocarse en 20.000 € es un error grave en una vivienda de 80.000 € y casi irrelevante en una de un millón, y trabajar en logaritmos trata ambos casos de forma proporcional. Las predicciones se devuelven después a euros con la función exponencial, y todas las métricas que se presentan en este trabajo se calculan en euros para que sean fáciles de interpretar.
-
-\subsection{El territorio}\label{subsec:territorio}
-
-La ubicación resultó ser, como se esperaba, uno de los factores más importantes, y además a varias escalas. La provincia por sí sola explica poco, porque dentro de cada una las diferencias son enormes. La Figura~\ref{fig:eda_capital} compara el precio mediano por metro cuadrado de cada capital con el del resto de su provincia. En siete de las ocho provincias la capital es más cara, y en Jaén, Córdoba y Sevilla llega casi a duplicar el precio del resto. La excepción es Málaga, donde los municipios de la Costa del Sol superan a la propia capital.
-
-\begin{figure}[H]
-\centering
-\includegraphics[width=0.85\textwidth]{figuras/eda/03_capital_vs_resto.png}
-\caption{Precio mediano por m² de la capital frente al resto de la provincia.}
-\label{fig:eda_capital}
-\end{figure}
-
-El mapa de la Figura~\ref{fig:eda_mapa} muestra el mismo patrón desde otro ángulo. Las viviendas más caras se concentran en el litoral, sobre todo en la Costa del Sol y en la costa gaditana, y en las capitales, mientras que el interior es claramente más barato. También se aprecia que dentro de un mismo municipio costero el precio cambia según la cercanía al mar. Estas observaciones justificaron incluir en el modelo variables a nivel de municipio (población, actividad del mercado), el indicador de capital y las coordenadas de cada vivienda, y más adelante motivaron el cálculo de la distancia a la costa.
-
-\begin{figure}[H]
-\centering
-\includegraphics[width=0.9\textwidth]{figuras/eda/04_mapa_precio_m2.png}
-\caption{Localización de las viviendas de la muestra coloreadas según su precio por m².}
-\label{fig:eda_mapa}
-\end{figure}
-
-\subsection{Pisos frente a casas}\label{subsec:pisos_casas}
-
-Una de las dudas iniciales del trabajo era si convenía entrenar modelos distintos para pisos y para casas, ya que son productos bastante diferentes. Las casas son más grandes (182 m² de mediana frente a 95 m²) y tienen un precio por metro cuadrado más bajo (1.565 € frente a 2.414 €). Sin embargo, la Figura~\ref{fig:eda_pisos_casas} muestra que la relación entre precio y superficie tiene casi la misma pendiente en los dos grupos: en escala logarítmica, la elasticidad es de 0,61 en pisos y de 0,63 en casas. Es decir, la diferencia entre ambos es sobre todo de nivel, y a igual superficie una casa cuesta menos que un piso. Además, las dos distribuciones se solapan mucho.
-
-\begin{figure}[H]
-\centering
-\includegraphics[width=\textwidth]{figuras/eda/05_pisos_vs_casas.png}
-\caption{Relación entre precio y superficie (izquierda) y distribución del precio por m² (derecha) para pisos y casas.}
-\label{fig:eda_pisos_casas}
-\end{figure}
-
-Con estos resultados, y de acuerdo con el tutor, se optó por entrenar un único modelo con el tipo de vivienda como una variable más. Un desplazamiento de nivel es justo el tipo de efecto que un modelo puede aprender a partir de esa variable, y un modelo único aprovecha toda la muestra en lugar de dividirla en dos. Más adelante, el análisis de explicabilidad permitirá comprobar si esta decisión fue acertada.
-
-\subsection{Relación de las variables con el precio}\label{subsec:relaciones}
-
-Para tener una primera idea de qué variables numéricas están más relacionadas con el precio se calculó su correlación de Spearman, que mide relaciones monótonas aunque no sean lineales (Figura~\ref{fig:eda_correlaciones}). Las más asociadas son el número de baños, el valor medio de compraventa del MIVAU y la superficie. El valor del MIVAU, al ser provincial, actúa como un indicador del nivel general de precios de cada provincia. Las habitaciones tienen una relación más débil de lo esperado, probablemente porque muchas habitaciones en poco espacio son típicas de viviendas de zonas más baratas. Llama la atención el número de fotos del anuncio, con una correlación de 0,44: no es una característica de la vivienda, sino del anuncio, y lo más probable es que refleje que las viviendas de gama alta se anuncian con más cuidado. También se observó que superficie, habitaciones y baños están bastante correlacionadas entre sí (entre 0,53 y 0,67), algo que no afecta a los modelos de árboles pero sí a la interpretación de los coeficientes de la regresión lineal.
-
-\begin{figure}[H]
-\centering
-\includegraphics[width=0.85\textwidth]{figuras/eda/06_correlaciones_numericas.png}
-\caption{Correlación de Spearman de las variables numéricas con el precio.}
-\label{fig:eda_correlaciones}
+\includegraphics[width=0.8\textwidth]{figuras/eda/02_precio_m2_provincia.png}
+\caption{Distribución del precio por m² por provincia, sin valores atípicos.}
+\label{fig:eda_m2_provincia}
 \end{figure}
 
 Las variables categóricas mostraron relaciones que no son lineales (Figura~\ref{fig:eda_estado}). El precio por metro cuadrado aumenta en general con el estado de conservación, aunque en los pisos las categorías «Bien» y «Muy bien» apenas se distinguen, seguramente porque es el propio anunciante quien elige la etiqueta. Con la antigüedad ocurre algo más curioso: en los pisos, el precio baja hasta los 50--70 años y vuelve a subir en los de más de 70, que se concentran en los cascos históricos de las capitales. En las casas, en cambio, la caída es continua. Este tipo de relaciones favorece a los modelos basados en árboles, capaces de captarlas sin necesidad de especificarlas a mano. Por último, la categoría «Desconocido» se sitúa en valores intermedios en ambas variables, lo que confirma que mantenerla como una categoría propia no introduce un sesgo evidente.
@@ -785,124 +1204,34 @@ Las variables categóricas mostraron relaciones que no son lineales (Figura~\ref
 \label{fig:eda_estado}
 \end{figure}
 
-\subsection{Precio de oferta y precio de transacción}\label{subsec:oferta_transaccion}
-
-Por último, se comparó el precio mediano de oferta de la muestra con el valor medio de compraventa que publica el MIVAU para la vivienda de segunda mano (Figura~\ref{fig:eda_oferta}). En todas las provincias el precio de oferta es mayor, entre un 21\,\% más en Málaga y un 74\,\% más en Granada. Esta diferencia no se debe solo al margen de negociación entre comprador y vendedor. La muestra de Fotocasa se concentra en los municipios con más oferta, es decir, en las capitales y en la costa, mientras que el MIVAU incluye todas las compraventas de la provincia, también las de los municipios pequeños y más baratos.
+La Figura~\ref{fig:eda_equipamiento} compara el precio por metro cuadrado de las viviendas con y sin cada característica. La obra nueva, la piscina, el ascensor y el jardín se asocian a los mayores aumentos, aunque estas diferencias brutas mezclan el efecto de cada característica con el del tipo y la ubicación de las viviendas que la tienen. El patio o el balcón, por ejemplo, aparecen con más frecuencia en viviendas de zonas más baratas.
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=0.85\textwidth]{figuras/eda/09_oferta_vs_transaccion.png}
-\caption{Precio mediano de oferta en Fotocasa frente al valor medio de compraventa del MIVAU, por provincia.}
-\label{fig:eda_oferta}
+\includegraphics[width=0.8\textwidth]{figuras/eda/08_equipamiento.png}
+\caption{Diferencia del precio mediano por m² entre las viviendas con y sin cada característica.}
+\label{fig:eda_equipamiento}
 \end{figure}
 
-Esta comparación sirve para dejar clara una limitación importante del trabajo: los modelos aprenden a predecir el precio que pide el vendedor en el portal, no el precio al que finalmente se cierra la venta. Para muchos usos, como orientar a un comprador sobre si un anuncio está en línea con el mercado, el precio de oferta es precisamente lo que interesa, pero no debe confundirse con una tasación.
-
-\section{Preparación de las variables y partición de los datos}\label{sec:preparacion}
-
-Las decisiones tomadas en el análisis exploratorio se trasladaron a un módulo de preprocesado común (\texttt{preprocesado.py}) que utilizan todos los modelos del trabajo. Así se garantiza que todos se entrenan y evalúan exactamente con las mismas variables, la misma codificación y la misma partición de los datos, uno de los requisitos planteados en la Sección~\ref{sec:diseno}. Si cada modelo preparase sus datos por separado, cualquier diferencia en los resultados podría deberse a esa preparación y no al algoritmo.
-
-\subsection{Variables del modelo}\label{subsec:variables_modelo}
-
-El modelo base utiliza 35 variables, que se resumen en la Tabla~\ref{tab:variables}. Las características de la vivienda constituyen el núcleo del modelo, y se completan con la ubicación y con el contexto municipal y provincial procedente del INE y del MIVAU. Dos variables se incluyen en escala logarítmica además de, o en lugar de, su valor original: la superficie, para que su relación con el logaritmo del precio sea más cercana a la lineal, y la población, cuyos valores van de unos pocos miles a casi setecientos mil habitantes.
-
-\begin{table}[H]
-\centering
-\small
-\caption{Variables del modelo base agrupadas por tipo de información.}
-\label{tab:variables}
-\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.3cm}>{\raggedright\arraybackslash}X c@{}}
-\toprule
-\textbf{Grupo} & \textbf{Variables} & \textbf{Núm.} \\
-\midrule
-Tamaño y distribución & Superficie (y su logaritmo), habitaciones, baños, planta, superficie de parcela & 6 \\
-\addlinespace
-Estado y tipo & Tipo de vivienda, estado de conservación, antigüedad, obra nueva, amueblado, alquilado, orientación & 7 \\
-\addlinespace
-Equipamiento & Ascensor, terraza, balcón, garaje, piscina, jardín, aire acondicionado, calefacción, trastero, cocina equipada, patio, puerta blindada, electrodomésticos, domótica & 14 \\
-\addlinespace
-Ubicación & Provincia, capital de provincia, latitud, longitud & 4 \\
-\addlinespace
-Contexto municipal y provincial & Población (logaritmo), compraventas en el último año, compraventas por 1.000 habitantes, valor medio de compraventa de referencia & 4 \\
-\midrule
-\textbf{Total} & & \textbf{35} \\
-\bottomrule
-\end{tabularx}
-\end{table}
-
-Tan importante como decidir qué variables entran es decidir cuáles se quedan fuera. Además del precio por metro cuadrado y de la bajada de precio, que se excluyeron por fuga de información (Sección~\ref{subsec:variables}), tampoco se incluyeron los identificadores ni los textos libres del anuncio, que se aprovecharon más adelante de otra manera. Un caso más discutible es el de las variables que describen el anuncio y no la vivienda: el número de fotos, la longitud de la descripción y si el precio ha bajado. Aunque en el análisis exploratorio el número de fotos mostró una correlación apreciable con el precio, se decidió no incluirlas en el modelo principal. El motivo es que dependen de cómo se anuncia la vivienda y no de lo que se vende, y un modelo pensado para estimar el precio de cualquier vivienda no debería depender de ellas. Para no descartarlas sin comprobarlo, su aportación se evaluó aparte, y los resultados se presentan en el Capítulo~\ref{cap:resultados}.
-
-Las variables categóricas (tipo de vivienda, estado, orientación y provincia) se transformaron mediante codificación \textit{one-hot}, es decir, creando una variable binaria para cada categoría. Para evitar cualquier influencia del conjunto de prueba, las categorías se toman únicamente del conjunto de entrenamiento, y se eliminan las columnas que resultan constantes en él. Tras esta codificación, la matriz de entrada de los modelos tiene 62 columnas.
-
-\subsection{Tratamiento de los valores ausentes}\label{subsec:ausentes}
-
-Como se vio en la Sección~\ref{sec:limpieza}, en las variables categóricas los valores ausentes se convirtieron en una categoría propia. En las numéricas, en cambio, se mantuvieron como ausentes, y cada modelo los trata según sus posibilidades. Las variables más afectadas son la planta y la superficie de parcela, ausentes en torno al 79\,\% de los casos de entrenamiento (la primera solo tiene sentido en pisos y la segunda en casas), y la antigüedad, que falta en el 43\,\%.
-
-Los modelos basados en árboles que se utilizan en el trabajo (Random Forest, XGBoost, LightGBM y CatBoost) admiten valores ausentes de forma nativa: al construir cada división, aprenden hacia qué lado es mejor enviar las observaciones sin dato. La regresión lineal, en cambio, no puede trabajar con ellos, así que en su caso los ausentes se sustituyen por la mediana de la variable y se añade un indicador binario que señala que el valor faltaba. De esta forma el modelo puede distinguir una vivienda con la antigüedad mediana de otra cuya antigüedad no se conoce. La mediana se calcula siempre con los datos de entrenamiento, dentro de un \textit{pipeline} de scikit-learn, para que la imputación no utilice información de los datos con los que se evalúa.
-
-\subsection{Partición en entrenamiento y prueba}\label{subsec:particion}
-
-Para medir la capacidad de los modelos de predecir viviendas que no han visto, los datos se dividieron en un conjunto de entrenamiento con el 80\,\% de las viviendas (5.401) y un conjunto de prueba con el 20\,\% restante (1.362). La partición se estratificó por provincia, de manera que cada provincia tiene el mismo peso en los dos conjuntos. Dada la diferencia de precios entre provincias que se vio en el análisis exploratorio, una partición puramente aleatoria podría haber dejado, por ejemplo, una proporción mayor de viviendas de Málaga en el conjunto de prueba y hacer que los resultados dependieran de esa casualidad. Tras la estratificación, el peso de cada provincia difiere como mucho en dos décimas entre los dos conjuntos, y el precio mediano es similar en ambos (249.000 € en entrenamiento y 240.000 € en prueba).
+La Figura~\ref{fig:eda_actividad} relaciona la actividad del mercado de cada municipio, medida con las compraventas por cada 1.000 habitantes, con su precio por metro cuadrado. La relación es positiva pero moderada, y los municipios con un mercado más activo son sobre todo los turísticos de la Costa del Sol y de Almería.
 
 \begin{figure}[H]
 \centering
-\begin{tikzpicture}[
-  font=\small,
-  bloque/.style={draw=white, line width=1.2pt, minimum height=1cm, inner sep=0pt, text=white, font=\small\bfseries, align=center},
-  pliegue/.style={draw=white, line width=1pt, minimum width=1.92cm, minimum height=0.5cm, anchor=north west, inner sep=0pt, font=\scriptsize},
-  llave/.style={decorate, decoration={brace, amplitude=5pt}, thick, grisTFM}
-]
-% Partición principal (anchura total 12 cm: 9,6 + 2,4)
-\node[bloque, fill=azulTFM, minimum width=9.6cm, anchor=west] (train) at (0,0) {Entrenamiento\\5.401 viviendas (80\,\%)};
-\node[bloque, fill=naranjaTFM, minimum width=2.4cm, anchor=west] (test) at (train.east) {\footnotesize Prueba\\\footnotesize 1.362 (20\,\%)};
-\draw[llave] (test.north west) ++(0,0.1) -- ++(2.4,0) node[midway, above=6pt, text=grisTFM, font=\small] {Evaluación final};
-\draw[llave] (train.north west) ++(0,0.1) -- ++(9.6,0) node[midway, above=6pt, text=grisTFM, font=\small] {Ajuste y selección de modelos};
-% Pliegues de la validación cruzada
-\foreach \j in {0,...,4} {
-  \pgfmathsetmacro{\y}{-0.9-0.55*\j}
-  \node[anchor=east, font=\scriptsize, text=grisTFM] at (-0.1,\y-0.25) {Iteración \the\numexpr\j+1\relax};
-  \foreach \i in {0,...,4} {
-    \pgfmathsetmacro{\x}{\i*1.92}
-    \ifnum\i=\j
-      \node[pliegue, fill=azulTFM!30] at (\x,\y) {validación};
-    \else
-      \node[pliegue, fill=azulTFM!75] at (\x,\y) {};
-    \fi
-  }
-}
-\node[anchor=north, text=grisTFM, font=\small, align=center] at (4.8,-3.75) {Validación cruzada en 5 pliegues dentro del conjunto de entrenamiento};
-\end{tikzpicture}
-\caption{Esquema de partición de los datos. El conjunto de prueba se reserva hasta la evaluación final, y todas las decisiones de modelado se toman con validación cruzada dentro del conjunto de entrenamiento.}
-\label{fig:particion}
+\includegraphics[width=0.8\textwidth]{figuras/eda/10_actividad_mercado.png}
+\caption{Actividad del mercado y precio mediano por m² de cada municipio. El tamaño de cada punto indica el número de viviendas de la muestra.}
+\label{fig:eda_actividad}
 \end{figure}
 
-La Figura~\ref{fig:particion} resume cómo se usa cada conjunto. Todas las decisiones del modelado, desde la elección de hiperparámetros hasta la comparación entre algoritmos o la incorporación de nuevas variables, se tomaron con validación cruzada dentro del conjunto de entrenamiento, que se explica en la Sección~\ref{sec:evaluacion}. El conjunto de prueba se reservó para estimar el error final de los modelos ya ajustados, y no se utilizó para tomar ninguna decisión. Esto es importante porque, si se consultara el conjunto de prueba para elegir entre alternativas, el error final dejaría de ser una estimación honesta del rendimiento sobre viviendas nuevas.
+Por último, la Figura~\ref{fig:eda_ausentes} muestra el porcentaje de valores ausentes de cada variable. La planta y la superficie de parcela faltan en casi el 80\,\% de los casos, porque la primera solo tiene sentido en pisos y la segunda en casas, y la orientación, la antigüedad y el estado faltan en una parte importante de los anuncios.
 
-Por último, la partición se generó una sola vez con una semilla fija y se guardó en un fichero (\texttt{particion.csv}) que forma parte del repositorio. Todos los experimentos leen ese fichero en lugar de volver a dividir los datos, de modo que los resultados son reproducibles y los distintos modelos se comparan siempre sobre las mismas viviendas.
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\textwidth]{figuras/eda/11_valores_ausentes.png}
+\caption{Porcentaje de valores ausentes por variable.}
+\label{fig:eda_ausentes}
+\end{figure}
 
-\section{Modelos y ajuste de hiperparámetros}\label{sec:modelos}
-
-Para responder a la pregunta principal del trabajo se compararon cinco modelos de regresión, elegidos para cubrir distintos niveles de complejidad y las familias que mejores resultados han dado en la literatura sobre precios de vivienda (Capítulo~\ref{cap:estado_arte}). Todos se implementaron en Python, con scikit-learn \cite{pedregosa2011scikit} para la regresión lineal, Random Forest y la validación, y con las librerías propias de cada algoritmo de \textit{boosting}. En todos los casos la variable que se predice es el logaritmo del precio.
-
-\subsection{Modelos comparados}\label{subsec:modelos_comparados}
-
-El primer modelo es una \textbf{regresión lineal} por mínimos cuadrados, que sirve como referencia. Es el enfoque más cercano a los modelos hedónicos clásicos \cite{rosen1974hedonic}, en los que el precio se explica como una suma de las contribuciones de cada característica de la vivienda. Tiene la ventaja de ser fácil de interpretar, pero solo puede captar relaciones lineales y no tiene en cuenta interacciones entre variables si no se añaden a mano. Por eso cualquier modelo más complejo debería superarla con claridad para justificar su uso. Como se explicó en la sección anterior, en este modelo los valores ausentes se imputan con la mediana y todas las variables se estandarizan.
-
-El segundo es \textbf{Random Forest} \cite{breiman2001randomforest}, que combina cientos de árboles de decisión entrenados sobre muestras aleatorias de las viviendas y de las variables, y promedia sus predicciones. Al ser cada árbol distinto, sus errores tienden a compensarse, lo que da un modelo robusto y con poco ajuste necesario. Su limitación es que los árboles se construyen de forma independiente, sin aprender de los errores de los anteriores.
-
-Los tres modelos restantes son implementaciones de \textit{gradient boosting} \cite{friedman2001gradient}, la técnica que más se repite entre los mejores resultados de la literatura revisada. A diferencia de Random Forest, el \textit{boosting} construye los árboles de forma secuencial, de manera que cada nuevo árbol intenta corregir los errores que todavía cometen los anteriores. Se utilizaron las tres librerías más extendidas, que comparten esta idea pero difieren en la forma de construir los árboles:
-
-\begin{itemize}
-    \item \textbf{XGBoost} \cite{chen2016xgboost} añade una regularización explícita sobre la complejidad de los árboles y hace crecer cada árbol nivel a nivel.
-    \item \textbf{LightGBM} \cite{ke2017lightgbm} hace crecer los árboles hoja a hoja, dividiendo siempre la hoja que más reduce el error, lo que suele hacerlo más rápido y preciso con el mismo número de árboles, aunque con mayor riesgo de sobreajuste si no se controla.
-    \item \textbf{CatBoost} \cite{prokhorenkova2018catboost} utiliza árboles simétricos, en los que todos los nodos de un mismo nivel usan la misma división, y una técnica de ordenación para reducir el sesgo en el cálculo de los gradientes.
-\end{itemize}
-
-Comparar las tres librerías permite comprobar si las diferencias entre ellas son relevantes en un problema como este o si, por el contrario, cualquiera de ellas ofrece resultados similares una vez ajustada.
-
-\subsection{Ajuste de hiperparámetros}\label{subsec:optuna}
-
-Los modelos basados en árboles tienen hiperparámetros, como el número de árboles, su profundidad o la tasa de aprendizaje, que no se aprenden de los datos y que influyen mucho en el resultado. Para que la comparación fuera justa, todos se ajustaron con el mismo procedimiento y el mismo presupuesto: 40 combinaciones por modelo, evaluadas con la misma validación cruzada en cinco pliegues sobre el conjunto de entrenamiento. El criterio que se minimizó fue el RMSE del logaritmo del precio, que es la escala en la que se entrenan los modelos. La regresión lineal no tiene hiperparámetros que ajustar.
+\chapter{Ajuste de hiperparámetros}\label{anx:hiperparametros}
 
 En lugar de una búsqueda en rejilla, que prueba todas las combinaciones de una lista fija de valores, se utilizó Optuna \cite{akiba2019optuna} con el algoritmo TPE (\textit{Tree-structured Parzen Estimator}) \cite{bergstra2011algorithms}. TPE es un método de optimización bayesiana: después de unas primeras pruebas, propone las siguientes combinaciones en las zonas del espacio de búsqueda que hasta ese momento han dado mejores resultados. Con el mismo número de pruebas suele llegar a mejores soluciones que una rejilla o una búsqueda aleatoria \cite{bergstra2012random}, algo importante aquí porque cada prueba implica entrenar el modelo cinco veces. Para que los resultados sean reproducibles, el algoritmo se inicializó con una semilla fija.
 
@@ -958,173 +1287,25 @@ La Figura~\ref{fig:convergencia} muestra cómo evolucionó la búsqueda. Cada pu
 \label{fig:convergencia}
 \end{figure}
 
-Una vez elegidos los hiperparámetros, cada modelo se volvió a entrenar con todo el conjunto de entrenamiento y solo entonces se evaluó sobre el conjunto de prueba. Cuando más adelante se añadieron nuevas variables (Sección~\ref{sec:ampliacion}), los hiperparámetros se volvieron a ajustar con el mismo procedimiento, ya que los valores óptimos pueden cambiar al cambiar las variables disponibles.
+\chapter{Detalles de la ampliación del modelo}\label{anx:ampliacion}
 
-\section{Evaluación de los modelos}\label{sec:evaluacion}
+Este anexo amplía la descripción de la Sección~\ref{sec:ampliacion}.
 
-Evaluar bien un modelo es tan importante como entrenarlo. Un error medio por sí solo dice poco si no se sabe en qué escala está medido, sobre qué viviendas se ha calculado o si una diferencia entre dos modelos es real o fruto del azar. En esta sección se describen las métricas utilizadas, el procedimiento de validación, la forma de comprobar si las diferencias entre modelos son significativas y el método empleado para acompañar cada predicción de un intervalo.
-
-\subsection{Métricas}\label{subsec:metricas}
-
-Aunque los modelos se entrenan con el logaritmo del precio, todas las métricas que se presentan en el trabajo se calculan en euros, una vez deshecha la transformación. De este modo los resultados se pueden interpretar directamente: decir que un modelo se equivoca de media en 75.000 € es mucho más claro que dar un error en unidades logarítmicas. Si $y_i$ es el precio real de la vivienda $i$, $\hat{y}_i$ su predicción y $n$ el número de viviendas, se utilizaron las siguientes métricas:
-
-\begin{align*}
-\text{MAE} &= \frac{1}{n}\sum_{i=1}^{n} \lvert y_i - \hat{y}_i \rvert &
-\text{RMSE} &= \sqrt{\frac{1}{n}\sum_{i=1}^{n} (y_i - \hat{y}_i)^2} \\[4pt]
-\text{MAPE} &= \frac{100}{n}\sum_{i=1}^{n} \frac{\lvert y_i - \hat{y}_i \rvert}{y_i} &
-\text{MdAPE} &= 100 \cdot \operatorname{mediana}\left(\frac{\lvert y_i - \hat{y}_i \rvert}{y_i}\right) \\[4pt]
-R^2 &= 1 - \frac{\sum_{i}(y_i - \hat{y}_i)^2}{\sum_{i}(y_i - \bar{y})^2} & &
-\end{align*}
-
-Cada métrica aporta una visión diferente, y por eso se presentan juntas. El MAE (error absoluto medio) es la más fácil de interpretar, ya que indica en cuántos euros se equivoca el modelo de media. El RMSE penaliza más los errores grandes, y el $R^2$ indica qué proporción de la variabilidad del precio explica el modelo. El problema de estas tres métricas es que, en un mercado con viviendas de 50.000 € y de varios millones, están muy influidas por las viviendas más caras, donde un error relativo moderado supone cientos de miles de euros. Por eso se acompañan de dos métricas relativas, que pesan igual a todas las viviendas: el MAPE (error porcentual medio) y el MdAPE (error porcentual mediano). Esta última es especialmente útil porque no se ve afectada por unos pocos casos extremos y responde a una pregunta muy intuitiva: para la vivienda típica, ¿en qué porcentaje se equivoca el modelo?
-
-Para pasar las predicciones a euros se aplicó la exponencial a la predicción en escala logarítmica. Conviene precisar que esta operación no estima el precio medio esperado, sino el precio mediano para unas características dadas. Existe una corrección conocida, la de Duan \cite{duan1983smearing}, que permite estimar la media multiplicando por un factor calculado a partir de los residuos. Su efecto se analiza en la Sección~\ref{subsec:res_duan}: mejora el $R^2$ y el RMSE en euros, pero empeora el MAE y el MdAPE, por lo que se mantuvo la predicción de la mediana. Para el uso que se le quiere dar al modelo, orientar sobre el precio de una vivienda concreta, el valor mediano es además una referencia más razonable.
-
-\subsection{Validación cruzada y conjunto de prueba}\label{subsec:validacion}
-
-Como se mostró en la Figura~\ref{fig:particion}, la evaluación se hizo en dos niveles. Dentro del conjunto de entrenamiento se utilizó validación cruzada en cinco pliegues \cite{arlot2010crossvalidation}: las viviendas se dividen aleatoriamente en cinco partes y el modelo se entrena cinco veces, cada vez con cuatro de ellas, prediciendo la que queda fuera. Así se obtiene una predicción para cada vivienda de entrenamiento hecha por un modelo que no la ha visto. Las métricas se calculan en cada pliegue, y se presentan su media y su desviación típica. La desviación es importante porque indica cuánto cambia el resultado según qué viviendas caigan en cada parte, y sirve de referencia para saber si una diferencia entre dos modelos es grande o está dentro de esa variación normal. Los pliegues son siempre los mismos, fijados con una semilla, para que todos los modelos se comparen exactamente en las mismas condiciones.
-
-La validación cruzada se utilizó para todas las decisiones: elegir los hiperparámetros, seleccionar el mejor algoritmo y decidir si una nueva variable o técnica mejoraba el modelo. El conjunto de prueba se utilizó únicamente al final, para medir el error de los modelos ya decididos. Si en algún caso el orden entre dos modelos fue diferente en validación cruzada y en prueba, se mantuvo la decisión tomada con la validación cruzada.
-
-Además de las métricas globales, el error se analizó por segmentos: por provincia, por tipo de vivienda, distinguiendo capitales del resto y por tramos de precio. Un modelo puede tener un buen error medio y, sin embargo, equivocarse de forma sistemática en un grupo concreto, por ejemplo sobrevalorando las viviendas más baratas e infravalorando las más caras. Detectar este tipo de sesgos es necesario para conocer las limitaciones reales del modelo.
-
-\subsection{Incertidumbre de los resultados}\label{subsec:bootstrap}
-
-Las métricas de prueba se calculan sobre 1.362 viviendas y, por tanto, tienen cierta incertidumbre: con otra muestra de viviendas el resultado habría sido algo distinto. Para cuantificarla se utilizó el \textit{bootstrap} \cite{efron1993bootstrap}. El procedimiento consiste en generar 2.000 muestras del conjunto de prueba del mismo tamaño, extrayendo viviendas al azar con reemplazo, y recalcular las métricas en cada una. Los percentiles 2,5 y 97,5 de los valores obtenidos forman un intervalo de confianza del 95\,\% para cada métrica.
-
-Para comparar dos modelos se utilizó una variante, el \textit{bootstrap} pareado. En cada una de las 2.000 muestras se calcula la diferencia de error entre los dos modelos sobre las mismas viviendas. Esto es importante porque la mayor parte de la variación del error se debe a qué viviendas caen en la muestra, y esa variación afecta por igual a los dos modelos. Al trabajar con la diferencia se elimina, y se puede detectar si un modelo es realmente mejor que otro. Si el intervalo del 95\,\% de la diferencia no contiene el cero, se considera que la diferencia es estadísticamente significativa.
-
-\subsection{Intervalos de predicción}\label{subsec:conformal}
-
-Una predicción puntual, por ejemplo «esta vivienda vale 240.000 €», no dice nada de lo segura que es. Para el modelo final se calcularon también intervalos de predicción, del tipo «con un 80\,\% de probabilidad, el precio estará entre 190.000 y 310.000 €». Para ello se utilizó la predicción conformal \cite{angelopoulos2023gentle}, un método que no supone ninguna distribución concreta de los errores y que se puede aplicar sobre cualquier modelo.
-
-La versión utilizada aprovecha las predicciones fuera de muestra de la validación cruzada. Para cada vivienda de entrenamiento se calcula el residuo, es decir, la diferencia entre el logaritmo del precio real y su predicción. Los cuantiles de estos residuos indican cuánto suele equivocarse el modelo hacia arriba y hacia abajo. Para un intervalo del 80\,\%, por ejemplo, se toman los percentiles 10 y 90, y el intervalo de una vivienda nueva se obtiene sumándolos a su predicción en escala logarítmica y volviendo a euros. Al hacerlo en logaritmos, el intervalo es proporcional al precio y asimétrico: más ancho por arriba que por abajo y más ancho, en euros, para las viviendas caras.
-
-Como el análisis de errores mostró que el modelo se equivoca más con las casas que con los pisos, se calcularon cuantiles por separado para cada uno de los dos grupos. Esta variante se conoce como predicción conformal de Mondrian y da intervalos más estrechos para los pisos y más anchos para las casas, en lugar de un ancho intermedio para todos. La calidad de los intervalos se comprobó en el conjunto de prueba midiendo su cobertura, es decir, el porcentaje de viviendas cuyo precio real cae dentro del intervalo, que debería estar cerca del nivel nominal.
-
-\section{Interpretabilidad de los modelos}\label{sec:interpretabilidad}
-
-Los modelos de \textit{gradient boosting} combinan cientos de árboles, y por eso no es posible leer directamente cómo llegan a una predicción, como sí ocurre con los coeficientes de una regresión lineal. Sin embargo, en un problema como la valoración de viviendas no basta con que el modelo acierte: también interesa saber qué factores determinan el precio y por qué el modelo asigna un valor concreto a una vivienda. Esto permite comprobar que el modelo se comporta de forma razonable, detectar posibles problemas y extraer conclusiones sobre el mercado. Para ello se utilizaron los valores SHAP (\textit{SHapley Additive exPlanations}) \cite{lundberg2017shap}.
-
-\subsection{Valores SHAP}\label{subsec:shap}
-
-Los valores SHAP se basan en un concepto de la teoría de juegos, los valores de Shapley, que reparten el resultado de un juego entre los jugadores según lo que aporta cada uno. Aplicado a un modelo, los «jugadores» son las variables y el «resultado» es la predicción. Para cada vivienda, SHAP descompone la predicción en un valor base, que es la predicción media del modelo, más una contribución de cada variable, que puede ser positiva o negativa:
-\begin{equation*}
-\hat{f}(x) = \phi_0 + \sum_{j=1}^{p} \phi_j(x)
-\end{equation*}
-donde $\phi_0$ es el valor base y $\phi_j(x)$ la contribución de la variable $j$ a la predicción de la vivienda $x$. Esta propiedad, por la que las contribuciones suman exactamente la predicción, es la que hace que las explicaciones sean fáciles de interpretar. Para modelos basados en árboles existe además un algoritmo, TreeSHAP \cite{lundberg2020local}, que calcula estos valores de forma exacta y rápida, lo que permitió obtenerlos para todas las viviendas de la muestra.
-
-Como los modelos predicen el logaritmo del precio, las contribuciones también están en escala logarítmica, lo que tiene una consecuencia práctica muy útil: cada contribución equivale a un factor multiplicativo sobre el precio. Una contribución de $+0{,}10$, por ejemplo, multiplica el precio por $e^{0{,}10} \approx 1{,}105$, es decir, lo aumenta un 10,5\,\%. Por eso, a lo largo del trabajo los efectos de las variables se expresan en porcentaje, como «la piscina aumenta el precio en torno a un 11\,\%». La Figura~\ref{fig:esquema_shap} ilustra esta descomposición con un ejemplo sencillo.
-
-\begin{figure}[H]
-\centering
-\begin{tikzpicture}[
-  font=\small,
-  barra/.style={minimum height=0.55cm, inner sep=0pt, anchor=west},
-  etq/.style={anchor=east, font=\small, text=grisTFM},
-  val/.style={font=\scriptsize, text=grisTFM}
-]
-% escala: 10 cm por unidad de log(precio); las barras son aditivas en logaritmo
-\draw[grisTFM!40] (0,0.6) -- (0,-3.6);
-\node[font=\scriptsize, text=grisTFM, above] at (0,0.6) {valor base: 250.000 euros};
-\node[etq] at (-0.2,0) {Superficie (140 m²)};
-\node[barra, fill=azulTFM, minimum width=1.82cm] at (0,0) {};
-\node[val, anchor=west] at (1.87,0) {+20\,\%};
-\node[etq] at (-0.2,-0.75) {Piscina};
-\node[barra, fill=azulTFM, minimum width=1.04cm] at (1.82,-0.75) {};
-\node[val, anchor=west] at (2.91,-0.75) {+11\,\%};
-\node[etq] at (-0.2,-1.5) {Ubicación en el interior};
-\node[barra, fill=naranjaTFM, minimum width=1.63cm] at (1.23,-1.5) {};
-\node[val, anchor=west] at (2.91,-1.5) {$-$15\,\%};
-\node[etq] at (-0.2,-2.25) {Un solo baño};
-\node[barra, fill=naranjaTFM, minimum width=0.83cm] at (0.40,-2.25) {};
-\node[val, anchor=west] at (1.28,-2.25) {$-$8\,\%};
-\foreach \x/\ya/\yb in {1.82/0/-0.75, 2.86/-0.75/-1.5, 1.23/-1.5/-2.25} {
-  \draw[grisTFM!60, densely dotted] (\x,\ya-0.28) -- (\x,\yb+0.28);
-}
-\draw[grisTFM!60, densely dotted] (0.40,-2.53) -- (0.40,-3.05);
-\node[etq] at (-0.2,-3.3) {\textbf{Predicción}};
-\draw[very thick, grisTFM] (0.40,-3.05) -- (0.40,-3.55);
-\node[font=\small, anchor=west, text=grisTFM] at (0.55,-3.3) {\textbf{$\approx$ 260.000 €} = 250.000 $\times$ 1,20 $\times$ 1,11 $\times$ 0,85 $\times$ 0,92};
-\end{tikzpicture}
-\caption{Ejemplo ilustrativo de cómo SHAP descompone una predicción. Partiendo del valor base, cada variable multiplica el precio por un factor; en azul las que lo aumentan y en naranja las que lo reducen. Los valores son orientativos.}
-\label{fig:esquema_shap}
-\end{figure}
-
-Un detalle técnico a tener en cuenta es que las variables categóricas se codificaron con \textit{one-hot}, por lo que, por ejemplo, la provincia se convierte en ocho columnas. Para que las explicaciones hablen de variables con sentido y no de columnas técnicas, los valores SHAP de todas las columnas que proceden de una misma variable original se sumaron, de modo que la provincia aparece como una única contribución. Esto es posible precisamente porque los valores SHAP son aditivos.
-
-\subsection{Análisis realizados}\label{subsec:analisis_shap}
-
-A partir de los valores SHAP se hicieron tres tipos de análisis, que se presentan en el Capítulo~\ref{cap:resultados}.
-
-El primero es un análisis \textbf{global}, que resume cómo utiliza el modelo cada variable en el conjunto de viviendas. La importancia de cada variable se midió como la media del valor absoluto de sus contribuciones, que indica cuánto mueve, de media, la predicción. Además, los gráficos de tipo \textit{beeswarm} y de dependencia muestran en qué dirección actúa cada variable y si su efecto es lineal o no. Este análisis se utilizó también para comprobar decisiones anteriores, como la de entrenar un único modelo para pisos y casas.
-
-El segundo es un análisis \textbf{local}, que explica predicciones concretas. Se analizaron tres viviendas del conjunto de prueba: una típica bien predicha, una barata cuyo precio el modelo sobrestima y una cara que el modelo infravalora. Para no elegir los ejemplos a conveniencia, cada una se seleccionó con una regla fija. Por ejemplo, la vivienda bien predicha es la de precio más cercano a la mediana entre las que tienen un error inferior al 5\,\%, y las otras dos son las de error mediano dentro de los grupos con mayor sobrestimación e infravaloración, respectivamente. Estos casos ayudan a entender no solo cómo construye el modelo un precio, sino también en qué situaciones falla.
-
-El tercero es un análisis \textbf{territorial}, que compara qué variables pesan más en distintas zonas de Andalucía. Para ello se calculó el peso relativo de cada variable, como porcentaje de la importancia total, por separado en la costa, definida como las viviendas a menos de 10 km del mar, y en el interior, y también en cada provincia. Además, se calculó el efecto mediano de los principales equipamientos, como la piscina o el garaje, en cada zona. En este análisis se utilizaron todas las viviendas de la muestra y no solo las de prueba, ya que el objetivo no es evaluar el modelo, sino describir cómo utiliza la información, y disponer de más viviendas da comparaciones más estables.
-
-Conviene tener presente una limitación de estos análisis. Los valores SHAP describen cómo utiliza el modelo cada variable, pero no miden relaciones causales. Que la piscina aumente la predicción un 11\,\% no significa que construir una piscina vaya a subir el precio de una vivienda en esa proporción, ya que la piscina también puede estar indicando otras características que el modelo no observa directamente. Además, cuando dos variables están muy relacionadas, como la latitud y la distancia a la costa, la importancia se reparte entre ellas, y la de cada una por separado puede parecer menor de lo que es.
-
-\section{Ampliación del modelo}\label{sec:ampliacion}
-
-Una vez comparados los modelos con las variables iniciales, el análisis de sus errores mostró un patrón claro: el modelo tendía a sobrestimar el precio de las viviendas más baratas y a infravalorar el de las más caras. Es decir, acercaba las predicciones al precio típico de cada zona, sobre todo cuando una vivienda era poco habitual para su ubicación. Una explicación probable es que el modelo no disponía de información suficiente para distinguir esas viviendas de sus vecinas. Por eso, en una segunda fase del trabajo se intentó mejorar el modelo por tres vías: añadir nuevas variables, aprovechar el texto completo de los anuncios con un modelo de lenguaje y probar una red neuronal. En todos los casos se siguió el mismo criterio que en el resto del trabajo: un cambio solo se incorporaba si mejoraba el error en validación cruzada.
-
-\subsection{Nuevas variables}\label{subsec:nuevas_variables}
+\section{Indicadores de texto y corrección por texto}
 
 Se añadieron tres grupos de variables. El primero son \textbf{indicadores extraídos del texto} del anuncio. Las descripciones contienen información que no aparece en los campos estructurados del portal, como si la vivienda tiene vistas al mar, si está en primera línea de playa o si es de alto standing. Se definieron 13 indicadores binarios que valen 1 si el título o la descripción contienen ciertas expresiones, buscadas con expresiones regulares sobre el texto en minúsculas y sin tildes. Cubren las vistas al mar, la primera línea, la cercanía a la playa, el lujo, la piscina desbordante, el golf, las instalaciones de spa, los áticos, las viviendas a estrenar, reformadas o para reformar, las casas cueva y los anuncios dirigidos a inversores. Para elegir estos términos se revisaron los anuncios con mayor error del modelo base, utilizando únicamente sus predicciones fuera de muestra en el conjunto de entrenamiento. El conjunto de prueba no se consultó en ningún momento, para que la mejora medida en él no estuviera influida por haberlo visto.
 
-El segundo grupo son \textbf{variables geográficas}: la distancia de cada vivienda a la costa y a la capital de su provincia, calculadas a partir de sus coordenadas como se describió en la Sección~\ref{sec:fuentes}. Aunque el modelo ya disponía de la latitud y la longitud, la distancia a la costa resume en un solo valor una relación que, con las coordenadas, el modelo tendría que reconstruir combinando muchas divisiones, ya que la costa andaluza no sigue una línea recta. El tercer grupo es la \textbf{renta} neta media por persona del municipio, procedente del INE, como indicador del nivel económico de la zona.
-
-Con las nuevas variables se repitió el proceso completo de ajuste de hiperparámetros para todos los modelos. Además, para saber qué aportaba cada grupo, se realizó un estudio de ablación: con los hiperparámetros del mejor modelo ampliado fijos, se evaluó el modelo añadiendo cada grupo por separado a las variables iniciales y, al revés, quitando cada grupo del modelo con todas las variables. La segunda comparación mide la aportación marginal de cada grupo, es decir, lo que se pierde si se elimina teniendo ya los demás, y permite detectar grupos que parecen útiles por sí solos pero que no añaden nada nuevo.
-
-\subsection{Corrección del error con un modelo de lenguaje}\label{subsec:embeddings}
-
 Los indicadores de texto solo recogen las expresiones que se buscan de forma explícita, y una descripción contiene mucha más información: la calidad de los materiales, el estado real de la vivienda o el tono del anuncio. Para aprovecharla se utilizó un modelo de lenguaje preentrenado, \texttt{multilingual-e5-small} \cite{wang2024multilingual}, que convierte cada texto en un vector de 384 números, conocido como \textit{embedding}. Estos vectores tienen la propiedad de que textos con un significado parecido quedan cerca entre sí aunque no compartan palabras. Por ejemplo, «reformado con calidades de lujo» y «reforma integral de alta gama» tendrían vectores próximos. Se eligió un modelo multilingüe porque los anuncios están escritos en español, y los modelos más extendidos se han entrenado sobre todo con textos en inglés; además, se optó por un modelo de tamaño reducido para que pudiera ejecutarse en un ordenador personal sin tarjeta gráfica. Los vectores se calcularon una sola vez para todos los anuncios y se guardaron, de modo que no es necesario volver a cargar el modelo de lenguaje cada vez que se entrena el modelo de precios.
-
-Añadir directamente 384 columnas al modelo tabular habría hecho que estas dominaran a las 51 variables tabulares y que el modelo fuera más difícil de ajustar. Por eso se optó por un diseño en dos etapas, que se muestra en la Figura~\ref{fig:correccion_texto}. En la primera, el modelo tabular predice el logaritmo del precio como hasta ahora. En la segunda, una regresión \textit{ridge} \cite{hoerl1970ridge}, una regresión lineal con una penalización que evita el sobreajuste cuando hay muchas variables, utiliza el \textit{embedding} del anuncio para predecir el error que comete el modelo tabular en esa vivienda. La predicción final es la suma de las dos. Así, el texto no sustituye a las variables estructuradas, sino que corrige su predicción cuando la descripción aporta información que estas no recogen.
-
-\begin{figure}[H]
-\centering
-\begin{tikzpicture}[
-  font=\small,
-  caja/.style={draw=#1, fill=#1!10, rounded corners=3pt, line width=0.8pt, align=center, minimum height=1.1cm, inner sep=5pt},
-  caja/.default=azulTFM,
-  dato/.style={draw=grisTFM!60, fill=grisTFM!8, rounded corners=2pt, align=center, minimum height=0.9cm, inner sep=4pt, font=\small},
-  flecha/.style={-{Stealth[length=2.5mm]}, line width=0.8pt, grisTFM}
-]
-\node[dato, minimum width=3.2cm] (tab) {Variables tabulares\\(51 variables)};
-\node[dato, minimum width=3.2cm, below=1.6cm of tab] (txt) {Título y descripción\\del anuncio};
-
-\node[caja, minimum width=3.2cm, right=1.0cm of tab] (lgbm) {\textbf{LightGBM}\\predice log(precio)};
-\node[caja=naranjaTFM, minimum width=3.2cm, right=1.0cm of txt] (e5) {\textbf{multilingual-e5}\\\textit{embedding} (384)};
-\node[caja=naranjaTFM, minimum width=3.0cm, right=0.9cm of e5] (ridge) {\textbf{Ridge}\\predice el error\\del modelo tabular};
-
-\node[draw=grisTFM, circle, line width=0.8pt, inner sep=1pt, font=\large] (suma) at (lgbm.east -| ridge.north) [yshift=0cm] {$+$};
-\node[caja=grisTFM, minimum width=2.6cm, right=0.9cm of suma] (final) {\textbf{Predicción}\\\textbf{final}};
-
-\draw[flecha] (tab) -- (lgbm);
-\draw[flecha] (txt) -- (e5);
-\draw[flecha] (e5) -- (ridge);
-\draw[flecha] (lgbm) -- (suma);
-\draw[flecha] (ridge) -- node[right, font=\scriptsize, text=grisTFM] {corrección} (suma);
-\draw[flecha] (suma) -- (final);
-\draw[flecha, dashed, grisTFM!70] (lgbm.south) |- node[pos=0.66, below=1pt, font=\scriptsize, text=grisTFM] {residuos fuera de muestra} ($(ridge.north west)+(0.6,0.5)$) -- ($(ridge.north west)+(0.6,0)$);
-\end{tikzpicture}
-\caption{Modelo final con corrección por texto. La regresión \textit{ridge} se entrena para predecir, a partir del \textit{embedding} del anuncio, el error fuera de muestra del modelo tabular, y su salida se suma a la predicción de este.}
-\label{fig:correccion_texto}
-\end{figure}
 
 Un detalle importante de este diseño es con qué errores se entrena la regresión \textit{ridge}. Si se usaran los errores del modelo tabular sobre las mismas viviendas con las que se ha entrenado, serían mucho más pequeños que los que comete con viviendas nuevas, porque el modelo ya ha visto esas viviendas. La \textit{ridge} aprendería entonces a corregir un error que en la práctica no existe. Para evitarlo, los errores se obtienen siempre fuera de muestra, mediante una validación cruzada interna dentro de los datos de entrenamiento. Por la misma razón, al evaluar este modelo con la validación cruzada general, todo el proceso, incluida esa validación interna, se repite dentro de cada pliegue. El nivel de penalización de la \textit{ridge} se eligió automáticamente entre doce valores mediante validación cruzada.
 
-\subsection{Red neuronal}\label{subsec:mlp}
+\section{Red neuronal}
 
 Por último, se probó un perceptrón multicapa (MLP) \cite{goodfellow2016deep}, una red neuronal sencilla, con las mismas variables tabulares que el modelo ampliado. Aunque en datos tabulares los modelos basados en árboles suelen ser superiores, las redes neuronales aprenden de forma diferente y podrían cometer errores distintos, lo que haría útil combinarlas. La red tiene tres capas ocultas de 256, 128 y 64 neuronas, una regularización relativamente fuerte y una parada temprana que detiene el entrenamiento cuando deja de mejorar en una parte reservada de los datos. Las redes neuronales son mucho más sensibles a la escala de los datos que los árboles, por lo que fue necesario preparar las variables: se aplicó el logaritmo a las más asimétricas, se imputaron los ausentes y se estandarizaron todas las variables. Durante las pruebas se comprobó que también era necesario estandarizar la variable objetivo, ya que sin este paso la red no llegaba a un resultado útil. Como el resultado de una red depende de la inicialización aleatoria de sus pesos, la predicción final es la media de tres redes entrenadas con semillas diferentes.
 
 La red se evaluó de dos formas: sola, comparándola con el modelo tabular, y combinada con él mediante una media ponderada de sus predicciones. El peso de la red en esa combinación se eligió entre 0 y 0,5 utilizando las predicciones fuera de muestra del conjunto de entrenamiento. Si la red no aporta información nueva, el peso óptimo será cercano a cero.
 
-\subsection{Otras alternativas evaluadas}\label{subsec:alternativas}
-
-Por último, se evaluaron otras cuatro alternativas, dirigidas sobre todo al error en los extremos de precio, que no se incorporaron al modelo final. Todas se compararon con el modelo del que partían, con la misma validación cruzada y el mismo conjunto de prueba.
+\section{Otras alternativas evaluadas}
 
 La primera añade el \textbf{precio de las viviendas cercanas}, la misma lógica que sigue un tasador al buscar comparables: la mediana del logaritmo del precio por metro cuadrado de las 5, 10 y 25 vecinas más cercanas, una media ponderada por la distancia y la distancia a la vecina más lejana de cada grupo. También se probó con vecinas del mismo tipo de vivienda. Para no filtrar información, dentro de cada pliegue las viviendas de validación solo buscan vecinas entre las de entrenamiento, y cada vivienda de entrenamiento se excluye a sí misma.
 
@@ -1132,94 +1313,11 @@ La segunda consiste en \textbf{modelos por tramo de precio}. Un clasificador Lig
 
 La tercera agrupa las viviendas en \textbf{clústeres} mediante $k$-medias, con 5, 10 y 20 grupos calculados a partir de todas las variables, y añade al modelo el grupo de cada vivienda o su distancia a cada centro. La cuarta repite la corrección por texto con \textbf{modelos de lenguaje más grandes}, \texttt{multilingual-e5-base} y \texttt{multilingual-e5-large}, de 768 y 1.024 dimensiones.
 
-\subsection{Modelo final}\label{subsec:modelo_final}
+\chapter{Resultados complementarios}\label{anx:resultados}
 
-El modelo final del trabajo se construyó a partir de lo que mostró esta fase, cuyos resultados se presentan en el Capítulo~\ref{cap:resultados}. Está formado por el mejor modelo tabular con todas las variables ampliadas, LightGBM, más la corrección por texto. Sobre él se calcularon los intervalos de predicción descritos en la Sección~\ref{subsec:conformal} y los análisis de interpretabilidad de la Sección~\ref{sec:interpretabilidad}. El modelo entrenado se guardó en un fichero, junto con los cuantiles necesarios para calcular los intervalos, de modo que se puede utilizar para predecir el precio de nuevas viviendas sin necesidad de volver a entrenarlo.
+Este anexo recoge figuras complementarias de los resultados del Capítulo~\ref{cap:resultados}.
 
-\section{Herramientas, reproducibilidad y productos}\label{sec:herramientas}
-
-Todo el trabajo se ha desarrollado en Python (versión 3.11.5), utilizando exclusivamente herramientas de código abierto. La Tabla~\ref{tab:herramientas} recoge las principales librerías, la versión utilizada y la parte del trabajo en la que intervienen. Se ejecutó en un ordenador portátil sin tarjeta gráfica, lo que también fue un criterio a la hora de elegir los modelos, en especial el modelo de lenguaje.
-
-\begin{table}[H]
-\centering
-\small
-\caption{Principales herramientas utilizadas y versiones con las que se obtuvieron los resultados.}
-\label{tab:herramientas}
-\begin{tabularx}{\textwidth}{@{}l l >{\raggedright\arraybackslash}X@{}}
-\toprule
-\textbf{Herramienta} & \textbf{Versión} & \textbf{Uso en el trabajo} \\
-\midrule
-Selenium, BeautifulSoup & 4.26.1, 4.12.2 & Extracción de los anuncios de Fotocasa \\
-pandas, NumPy & 2.2.0, 1.26.0 & Integración, limpieza y preparación de los datos \\
-Shapely & 2.0.2 & Distancias a la costa y a la capital \\
-scikit-learn & 1.5.2 & Regresión lineal, Random Forest, red neuronal, \textit{ridge} y validación \\
-XGBoost, LightGBM, CatBoost & 3.2.0, 4.7.0, 1.2.10 & Modelos de \textit{gradient boosting} \\
-Optuna & 5.1.0 & Ajuste de hiperparámetros \\
-SHAP & 0.49.1 & Interpretabilidad de los modelos \\
-sentence-transformers & 6.3.0 & \textit{Embeddings} de las descripciones \\
-Matplotlib, Jupyter & 3.8.2, 1.1.1 & Análisis, figuras y notebooks \\
-Git y GitHub & --- & Control de versiones y publicación del código \\
-\LaTeX{} & --- & Redacción de la memoria \\
-\bottomrule
-\end{tabularx}
-\end{table}
-
-\subsection{Organización del código}\label{subsec:organizacion}
-
-El código se organizó separando el trabajo que hace cada paso del análisis de sus resultados. Los \textit{scripts} de la carpeta \texttt{scrapers/} se encargan de la extracción de datos, y los de la carpeta \texttt{src/} realizan cada etapa posterior del proceso: el tratamiento de las fuentes oficiales, la integración, la limpieza, el preprocesado, el modelado, la ampliación y la construcción del modelo final. Cada \textit{script} lee los ficheros que genera el anterior y guarda los suyos, de modo que cada etapa se puede volver a ejecutar sin repetir las anteriores. Además, un \textit{script} adicional (\texttt{ejecutar\_todo.py}) ejecuta en orden todo el flujo, desde los datos ya descargados hasta el modelo final, en aproximadamente una hora y media o dos horas.
-
-Los resultados se analizan en cuatro notebooks de Jupyter, que se corresponden con las fases del trabajo: el análisis exploratorio, la comparación de modelos, la ampliación del modelo y la interpretabilidad y robustez del modelo final. Los notebooks no entrenan los modelos, sino que leen los resultados que guardan los \textit{scripts}, los analizan y generan las figuras de esta memoria. Así, cualquier figura del documento se puede rastrear hasta el notebook y los datos que la producen.
-
-\subsection{Reproducibilidad}\label{subsec:reproducibilidad}
-
-Desde el principio se buscó que cualquier persona pudiera repetir el análisis y obtener los mismos resultados. Para ello se tomaron varias medidas. Todos los procesos aleatorios, como la partición de los datos, los pliegues de la validación cruzada, la búsqueda de Optuna o el entrenamiento de los modelos, utilizan una semilla fija. La partición entre entrenamiento y prueba se guardó en un fichero que forma parte del repositorio. Los umbrales de limpieza, los espacios de búsqueda y los hiperparámetros elegidos también se guardan en ficheros, y las tablas que aparecen en esta memoria se generan a partir de ellos.
-
-Durante el trabajo se observó que fijar las semillas no es suficiente. Al ejecutar el mismo código en dos ordenadores distintos, XGBoost producía modelos ligeramente diferentes, con diferencias en algunas predicciones individuales, debido a cambios internos entre versiones de la librería y entre sistemas. LightGBM, en cambio, dio exactamente los mismos resultados. Por este motivo, las versiones de todas las librerías se fijaron en el fichero de requisitos del repositorio, y son las que se recogen en la Tabla~\ref{tab:herramientas}.
-
-Hay una parte del proceso que no se puede reproducir de forma exacta: la extracción de los anuncios, ya que el contenido de Fotocasa cambia cada día. Además, como se explicó en la Sección~\ref{sec:obtencion}, los datos extraídos no se publican. El repositorio contiene el código necesario para repetir la extracción, aunque los anuncios obtenidos serían distintos, y para repetir todo el análisis a partir de unos datos con la misma estructura.
-
-\subsection{Productos del trabajo}\label{subsec:productos}
-
-Como resultado del trabajo se han obtenido los siguientes productos:
-
-\begin{itemize}
-    \item \textbf{Repositorio de código} \cite{aroca2026repo}, con los \textit{scripts} de extracción, integración, limpieza y modelado, la documentación necesaria para ejecutarlos y la partición de los datos.
-    \item \textbf{Conjunto de datos} de 6.763 viviendas en venta en Andalucía, con sus características, su ubicación y las variables procedentes de fuentes oficiales. Se ha utilizado solo con fines académicos y no se distribuye.
-    \item \textbf{Modelo final entrenado}, guardado en un fichero junto con los cuantiles necesarios para acompañar cada predicción de su intervalo, listo para estimar el precio de nuevas viviendas.
-    \item \textbf{Cuatro notebooks} de análisis, con las figuras y tablas en las que se basa esta memoria.
-    \item \textbf{Esta memoria}, que documenta el proceso y los resultados.
-\end{itemize}
-
-\chapter{Resultados}\label{cap:resultados}
-
-En este capítulo se presentan los resultados obtenidos siguiendo la metodología del Capítulo~\ref{cap:metodos}. El orden sigue el de las fases del trabajo: primero se comparan los cinco modelos con las variables iniciales y se analiza en detalle el error del mejor de ellos; después se estudia qué variables utiliza y cómo; a continuación se presentan los resultados de la ampliación del modelo; y, por último, se evalúa el modelo final en cuanto a la solidez de sus resultados, sus intervalos de predicción y su comportamiento en distintas zonas de Andalucía. El capítulo termina con una discusión de los resultados en relación con la hipótesis de partida y con la literatura.
-
-\section{Comparación de modelos}\label{sec:res_comparacion}
-
-La Tabla~\ref{tab:res_modelos} recoge las métricas de los cinco modelos con las variables iniciales, tanto en validación cruzada como en el conjunto de prueba. La primera conclusión es clara: los tres modelos de \textit{gradient boosting} superan con holgura a la regresión lineal y también a Random Forest. LightGBM obtiene el menor error en validación cruzada, con un MAE de 78.091 € y un $R^2$ de 0,752, y un error porcentual mediano del 16,4\,\% en el conjunto de prueba. Frente a la regresión lineal, cuyo MAE en validación cruzada es de 101.042 €, el error se reduce en torno a un 23\,\%, y el error porcentual mediano baja del 23,0\,\% al 16,4\,\%. Esta diferencia confirma que la relación entre las características de una vivienda y su precio no es lineal, y que los modelos capaces de captar efectos no lineales e interacciones tienen una ventaja importante en este problema.
-
-\begin{table}[htbp]
-\centering
-\small
-\caption{Resultados de los modelos con las variables iniciales. En validación cruzada se muestra la media de los cinco pliegues (desviación típica entre paréntesis para el MAE). En negrita, el mejor valor de cada columna.}
-\label{tab:res_modelos}
-\setlength{\tabcolsep}{4.5pt}
-\begin{tabular}{@{}l cc cccc@{}}
-\toprule
- & \multicolumn{2}{c}{\textbf{Validación cruzada}} & \multicolumn{4}{c}{\textbf{Conjunto de prueba}} \\
-\cmidrule(lr){2-3}\cmidrule(l){4-7}
-\textbf{Modelo} & \textbf{MAE (€)} & $\boldsymbol{R^2}$ & \textbf{MAE (€)} & \textbf{RMSE (€)} & \textbf{MdAPE} & $\boldsymbol{R^2}$ \\
-\midrule
-Regresión lineal & 101.042 (7.697) & 0,644 & 104.681 & 220.438 & 23,0\,\% & 0,611 \\
-Random Forest    & 83.405 (6.934)  & 0,714 & 85.821  & 195.224 & 17,6\,\% & 0,695 \\
-XGBoost          & 78.642 (7.218)  & 0,743 & \textbf{79.169} & \textbf{177.459} & \textbf{16,3\,\%} & \textbf{0,748} \\
-LightGBM         & \textbf{78.091} (6.078) & \textbf{0,752} & 81.199 & 180.857 & 16,4\,\% & 0,738 \\
-CatBoost         & 78.863 (5.902)  & \textbf{0,752} & 82.957 & 182.761 & 16,9\,\% & 0,732 \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-La segunda conclusión es que las tres librerías de \textit{boosting} están prácticamente empatadas. Sus diferencias de MAE en validación cruzada, de menos de 800 €, son mucho menores que la variación del propio error entre pliegues, de entre 6.000 y 7.000 €, como se aprecia en la Figura~\ref{fig:res_comparacion}. En el conjunto de prueba, XGBoost queda ligeramente por delante de LightGBM. Sin embargo, como se estableció en la Sección~\ref{subsec:validacion}, la elección del modelo se hizo con la validación cruzada, antes de mirar el conjunto de prueba, y se seleccionó LightGBM como modelo de referencia. Con 1.362 viviendas en prueba, una diferencia de este tamaño no permite afirmar que un modelo sea mejor que el otro, algo que se comprueba formalmente con el \textit{bootstrap} en la Sección~\ref{sec:res_final}. A igualdad de resultados, LightGBM tiene además la ventaja de ser rápido, de unos dos minutos y medio para todo el ajuste frente a los más de dieciséis de CatBoost, y de dar exactamente los mismos resultados en distintos ordenadores.
+\section{Modelos con las variables iniciales}
 
 \begin{figure}[H]
 \centering
@@ -1227,10 +1325,6 @@ La segunda conclusión es que las tres librerías de \textit{boosting} están pr
 \caption{Comparación de los modelos con las variables iniciales: MAE en validación cruzada con la variación entre pliegues (izquierda) y error porcentual mediano en el conjunto de prueba (derecha).}
 \label{fig:res_comparacion}
 \end{figure}
-
-Llama la atención la diferencia entre el $R^2$ en euros, en torno a 0,74, y la impresión que dan las métricas relativas. Como se anticipó en la Sección~\ref{subsec:metricas}, el $R^2$ y el RMSE en euros están dominados por las pocas viviendas de más de un millón de euros, en las que un error relativo moderado supone cientos de miles de euros. Por eso estas métricas deben leerse junto al error porcentual mediano, que indica que, para la vivienda típica, el modelo se equivoca en torno a un 16\,\%.
-
-\section{Análisis del error del modelo de referencia}\label{sec:res_error}
 
 La Figura~\ref{fig:res_real_predicho} compara el precio real y el predicho por LightGBM en el conjunto de prueba. Las predicciones se distribuyen en torno a la diagonal y no muestran un sesgo global: el error relativo mediano es prácticamente nulo. Un 57\,\% de las viviendas se predice con un error inferior al 20\,\%, y un 32\,\%, con un error inferior al 10\,\%. El 80\,\% central de los errores se sitúa entre una infravaloración del 30\,\% y una sobrestimación del 43\,\%. La distribución es asimétrica, con una cola de sobrestimaciones grandes: alrededor de un 10\,\% de las viviendas tiene un error superior al 50\,\%.
 
@@ -1259,9 +1353,7 @@ La diferencia más importante aparece al agrupar las viviendas por su precio rea
 \label{fig:res_sesgo}
 \end{figure}
 
-Este comportamiento se conoce como regresión hacia la media. En parte es esperable en cualquier modelo con error cuando se agrupa por el valor real, ya que las viviendas que están en el extremo más barato son, en promedio, aquellas cuyo precio es más bajo de lo que sus características harían esperar. Pero un sesgo de esta magnitud también indica que el modelo no dispone de información para explicar por qué una vivienda es especialmente barata, por ejemplo por su estado real o por la necesidad de vender, o especialmente cara, por sus vistas, sus calidades o su ubicación en primera línea de playa. Esta fue la principal limitación del modelo inicial, y la que motivó la ampliación cuyos resultados se presentan en la Sección~\ref{sec:res_ampliacion}.
-
-\section{Variables que determinan el precio}\label{sec:res_shap}
+\section{Variables del modelo inicial}
 
 Una vez evaluado el error del modelo de referencia, se analizó qué variables utiliza para predecir el precio, mediante los valores SHAP descritos en la Sección~\ref{sec:interpretabilidad}. La Figura~\ref{fig:res_importancia} muestra la importancia de las quince variables más influyentes, medida como su contribución media en valor absoluto. Para facilitar la lectura, en esta figura se agrupan las columnas que proceden de una misma variable, como la superficie y su logaritmo o las ocho columnas de la provincia.
 
@@ -1283,7 +1375,7 @@ La Figura~\ref{fig:res_beeswarm} completa esta información mostrando, además, 
 \label{fig:res_beeswarm}
 \end{figure}
 
-Los valores SHAP permitieron también comprobar una de las decisiones del análisis exploratorio: entrenar un único modelo para pisos y casas en lugar de dos separados. La parte izquierda de la Figura~\ref{fig:res_superficie_tipo} muestra la contribución de la superficie para cada vivienda. Su efecto es creciente y casi lineal en escala logarítmica, y, lo que es más relevante, los pisos y las casas siguen prácticamente la misma curva. El modelo valora el tamaño de la misma forma en ambos grupos, como sugería la similitud de las elasticidades en el análisis exploratorio (Sección~\ref{subsec:pisos_casas}).
+Los valores SHAP permitieron también comprobar una de las decisiones del análisis exploratorio: entrenar un único modelo para pisos y casas en lugar de dos separados. La parte izquierda de la Figura~\ref{fig:res_superficie_tipo} muestra la contribución de la superficie para cada vivienda. Su efecto es creciente y casi lineal en escala logarítmica, y, lo que es más relevante, los pisos y las casas siguen prácticamente la misma curva. El modelo valora el tamaño de la misma forma en ambos grupos, como sugería la similitud de las elasticidades en el análisis exploratorio (Sección~\ref{sec:eda}).
 
 \begin{figure}[H]
 \centering
@@ -1294,29 +1386,7 @@ Los valores SHAP permitieron también comprobar una de las decisiones del análi
 
 La parte derecha de la figura muestra algo que a primera vista puede sorprender: la variable de tipo de vivienda apenas contribuye por sí misma, con una diferencia de alrededor del 2\,\% entre casas y pisos. Esto no significa que el modelo ignore la diferencia entre ambos, sino que la recoge a través de otras variables que los caracterizan mejor, como la superficie de parcela, el jardín, la piscina o la ubicación. En otras palabras, más que saber si una vivienda es una casa, al modelo le interesa saber qué tiene esa casa y dónde está. Este resultado apoya la decisión de usar un único modelo, aunque, como se vio en la sección anterior, el error sigue siendo mayor en las casas, porque son más heterogéneas y los datos disponibles las describen peor.
 
-\section{Resultados de la ampliación del modelo}\label{sec:res_ampliacion}
-
-En esta sección se presentan los resultados de las mejoras descritas en la Sección~\ref{sec:ampliacion}: las nuevas variables de texto, geografía y renta, la corrección del error con un modelo de lenguaje, la red neuronal y las alternativas que no se incorporaron al modelo.
-
-\subsection{Efecto de las nuevas variables}\label{subsec:res_nuevas_variables}
-
-Al añadir las nuevas variables y volver a ajustar los hiperparámetros, todos los modelos mejoraron (Figura~\ref{fig:res_base_ampliado}). LightGBM siguió siendo el mejor, esta vez tanto en validación cruzada como en el conjunto de prueba. Su MAE en validación cruzada bajó de 78.091 € a 72.296 €, un 7,4\,\% menos, y su $R^2$ subió de 0,752 a 0,783. En el conjunto de prueba, el MAE pasó de 81.199 € a 74.836 €, el error porcentual mediano del 16,4\,\% al 14,7\,\% y el $R^2$ de 0,738 a 0,758. El modelo que más ganó en términos absolutos fue la regresión lineal, cuyo MAE bajó en unos 7.500 €. Tiene sentido, ya que las distancias le dan de forma directa una relación que antes no podía obtener a partir de la latitud y la longitud, al no poder combinarlas de forma no lineal.
-
-\begin{figure}[H]
-\centering
-\includegraphics[width=\textwidth]{figuras/mejora/01_base_vs_ampliado.png}
-\caption{Error de cada modelo con las variables iniciales (base) y con las variables ampliadas: MAE en validación cruzada (izquierda) y error porcentual mediano en prueba (derecha).}
-\label{fig:res_base_ampliado}
-\end{figure}
-
-El estudio de ablación, en la Figura~\ref{fig:res_ablacion}, muestra qué aporta cada grupo. El que más contribuye es el de \textbf{geografía}: añadido a las variables iniciales, reduce el MAE en validación cruzada un 4,2\,\%, y retirarlo del modelo completo lo empeora un 4,8\,\%. El \textbf{texto} aporta algo menos, una reducción del 3,4\,\% al añadirlo y un empeoramiento similar al retirarlo. Los efectos de ambos grupos son aproximadamente aditivos, ya que juntos reducen el error un 7,2\,\%, lo que indica que recogen información distinta. La \textbf{renta} municipal, en cambio, aporta muy poco: un 0,7\,\% por sí sola y un 1,2\,\% de empeoramiento al retirarla. Es información de nivel municipal, que en gran parte el modelo ya obtenía de otras variables, como las coordenadas, la población o el valor medio del MIVAU. Los resultados en el conjunto de prueba van en la misma dirección, aunque con más ruido.
-
-\begin{figure}[H]
-\centering
-\includegraphics[width=0.9\textwidth]{figuras/mejora/02_ablacion_grupos.png}
-\caption{Estudio de ablación por grupos de variables con LightGBM: MAE en validación cruzada al añadir cada grupo a las variables iniciales y al retirarlo del modelo completo. Los porcentajes se refieren al modelo base.}
-\label{fig:res_ablacion}
-\end{figure}
+\section{Ampliación del modelo}
 
 La Figura~\ref{fig:res_distancias} muestra cómo utiliza el modelo las dos distancias, que son las variables nuevas más importantes. La distancia a la costa llega a ser la cuarta variable del modelo. Estar a menos de un kilómetro del mar aumenta el precio predicho en torno a un 17\,\%, un efecto que se reduce rápidamente y se anula hacia los 3--5 km. A partir de unos 50 km cae con fuerza, hasta cerca de un $-$12\,\% en el interior más alejado. La distancia a la capital tiene un efecto parecido a menor escala: las viviendas a uno o dos kilómetros del centro de la capital reciben entre un 15 y un 25\,\% más, y a partir de unos 10 km el efecto es prácticamente neutro.
 
@@ -1336,42 +1406,7 @@ Las variables de texto tienen una importancia media pequeña, porque cada una af
 \label{fig:res_terminos}
 \end{figure}
 
-La pregunta clave era si la ampliación resolvía el problema de los extremos de precio detectado en la Sección~\ref{sec:res_error}. La Figura~\ref{fig:res_extremos} muestra que solo en parte. El error porcentual mediano mejora en todos los tramos, y sobre todo en los centrales: en el tercer quintil baja del 12,8\,\% al 10,4\,\%. El sesgo de los extremos también se reduce, pero sigue siendo importante: la sobrestimación del quintil más barato pasa del 16,3\,\% al 13,0\,\% y la infravaloración del más caro, del 15,1\,\% al 13,6\,\%. Por segmentos, la mejora más clara se da en las casas, cuyo error porcentual mediano baja del 19,9\,\% al 16,5\,\%, y en provincias con un fuerte contraste entre costa e interior, como Huelva (del 17,6\,\% al 12,1\,\%). Jaén, sin costa, no mejora, y pasa a ser la provincia peor predicha, lo que es coherente con que la distancia a la costa sea la variable nueva que más aporta.
-
-\begin{figure}[H]
-\centering
-\includegraphics[width=\textwidth]{figuras/mejora/03_extremos_base_vs_ampliado.png}
-\caption{Sesgo mediano (izquierda) y error porcentual mediano (derecha) por quintil de precio real en el conjunto de prueba, con el modelo base y con el ampliado.}
-\label{fig:res_extremos}
-\end{figure}
-
-Hay que añadir una precaución sobre los términos de texto. Se eligieron revisando los errores fuera de muestra del modelo base en el mismo conjunto de entrenamiento con el que después se calcula la validación cruzada, por lo que la mejora en validación cruzada podría ser ligeramente optimista. El conjunto de prueba, que no se utilizó para elegirlos, confirma la mejora, con un MAE un 7,8\,\% menor.
-
-\subsection{Corrección por texto y red neuronal}\label{subsec:res_texto_mlp}
-
-La Tabla~\ref{tab:res_redes} compara el LightGBM ampliado con las dos técnicas adicionales. La red neuronal no aportó mejoras. Por sí sola quedó claramente por detrás de LightGBM, con un MAE en validación cruzada de 83.621 € frente a 72.296 €, al nivel de Random Forest. Al combinarla con LightGBM, el peso óptimo de la red fue de solo 0,10 y el MAE apenas cambió: mejoró en tres de los cinco pliegues y empeoró ligeramente en el conjunto de prueba. La explicación está en que sus errores están muy correlacionados con los de LightGBM, con una correlación de 0,85. Con las mismas variables, la red no detecta nada que los árboles no capten ya, un resultado habitual en datos tabulares de este tamaño.
-
-\begin{table}[htbp]
-\centering
-\small
-\caption{Resultados de las técnicas adicionales sobre el modelo ampliado. En negrita, el mejor valor de cada columna.}
-\label{tab:res_redes}
-\setlength{\tabcolsep}{4.5pt}
-\begin{tabular}{@{}l cc ccc@{}}
-\toprule
- & \multicolumn{2}{c}{\textbf{Validación cruzada}} & \multicolumn{3}{c}{\textbf{Conjunto de prueba}} \\
-\cmidrule(lr){2-3}\cmidrule(l){4-6}
-\textbf{Modelo} & \textbf{MAE (€)} & $\boldsymbol{R^2}$ & \textbf{MAE (€)} & \textbf{MdAPE} & $\boldsymbol{R^2}$ \\
-\midrule
-LightGBM ampliado & 72.296 & 0,783 & 74.836 & \textbf{14,7\,\%} & 0,758 \\
-Red neuronal (MLP) & 83.621 & 0,723 & 88.951 & 18,5\,\% & 0,680 \\
-LightGBM + MLP (peso 0,10) & 72.244 & 0,783 & 75.169 & \textbf{14,7\,\%} & 0,754 \\
-LightGBM + corrección por texto & \textbf{71.551} & \textbf{0,797} & \textbf{73.322} & 15,1\,\% & \textbf{0,780} \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-La corrección por texto con el modelo de lenguaje, en cambio, sí dio una mejora consistente. En validación cruzada, el MAE bajó de 72.296 € a 71.551 € y el $R^2$ subió de 0,783 a 0,797, y el criterio de ajuste mejoró en los cinco pliegues. En el conjunto de prueba, el MAE bajó un 2,0\,\%, el RMSE un 4,5\,\% y el $R^2$ subió de 0,758 a 0,780. Como muestra la Figura~\ref{fig:res_correccion}, la mejora se concentra en el quintil más caro, cuyo sesgo pasa del $-$13,6\,\% al $-$11,1\,\% y cuyo error porcentual mediano baja del 20,0\,\% al 18,6\,\%. Esto explica por qué mejoran sobre todo las métricas en euros, dominadas por esas viviendas. En los tramos centrales, en cambio, el error porcentual mediano empeora ligeramente, entre 0,3 y 0,9 puntos, y en el conjunto de prueba pasa del 14,7\,\% al 15,1\,\%.
+La Figura~\ref{fig:res_correccion} muestra el efecto de la corrección por texto por quintil de precio real: la mejora se concentra en el quintil más caro, mientras que en los centrales el error porcentual mediano empeora ligeramente.
 
 \begin{figure}[H]
 \centering
@@ -1380,48 +1415,7 @@ La corrección por texto con el modelo de lenguaje, en cambio, sí dio una mejor
 \label{fig:res_correccion}
 \end{figure}
 
-Este resultado es coherente con la idea que motivó la ampliación: lo que hace que una vivienda valga más de lo que indican sus metros y su ubicación, como las calidades, una reforma reciente o las vistas, suele estar escrito en la descripción, y el modelo de lenguaje lo recoge mejor que una lista de palabras clave. Se eligió como modelo final el LightGBM ampliado con corrección por texto, porque es el mejor en el criterio de selección, la validación cruzada, y en todas las métricas en euros. Respecto al modelo inicial, reduce el MAE en validación cruzada un 8,4\,\%, de 78.091 € a 71.551 €, y en prueba un 9,7\,\%, de 81.199 € a 73.322 €. Tiene, eso sí, un coste práctico: para predecir el precio de un anuncio nuevo hay que calcular antes el \textit{embedding} de su descripción con el modelo de lenguaje. Si se prefiere evitar esa dependencia, el LightGBM ampliado sin corrección es una alternativa muy cercana, con un error porcentual mediano incluso algo menor.
-
-\subsection{Alternativas evaluadas}\label{subsec:res_alternativas}
-
-La Tabla~\ref{tab:res_alternativas} resume las alternativas descritas en la Sección~\ref{subsec:alternativas}. Ninguna mejora de forma consistente a su referencia. Las variables del precio de las vecinas mejoran ligeramente el $R^2$ en escala logarítmica, pero empeoran el MAE, y la mejora no se repite en todos los pliegues ni al reajustar los hiperparámetros. Los clústeres no aportan nada como variable y empeoran el modelo como distancias, lo que confirma que los árboles ya separan por sí mismos los grupos de viviendas. Los modelos de lenguaje más grandes dan diferencias de milésimas en el $R^2$, que además no se mantienen en el conjunto de prueba, por lo que se conservó el modelo pequeño, mucho más ligero.
-
-\begin{table}[htbp]
-\centering
-\small
-\caption{Alternativas evaluadas para mejorar el modelo, en validación cruzada (cinco pliegues): cambio del MAE respecto a la referencia de cada experimento y $R^2$ en escala logarítmica. Cuando se probaron varias configuraciones, los valores aparecen en el orden indicado entre paréntesis.}
-\label{tab:res_alternativas}
-\setlength{\tabcolsep}{5pt}
-\begin{tabular}{@{}>{\raggedright\arraybackslash}p{7.6cm} r r@{}}
-\toprule
-\textbf{Alternativa} & \textbf{Cambio del MAE} & $\boldsymbol{R^2}$ \textbf{log} \\
-\midrule
-\multicolumn{3}{@{}l}{\textit{Referencia: LightGBM ampliado (MAE 72.296 €, $R^2$ log 0,863)}} \\[2pt]
-Precio de las vecinas & +0,6\,\% & 0,865 \\
-Precio de las vecinas del mismo tipo & +1,0\,\% & 0,862 \\
-Precio de las vecinas, hiperparámetros reajustados & +0,9\,\% & 0,864 \\
-Un modelo por tramo, el del tramo más probable (10/90 · 15/85 · 20/80) & +2,5 · +3,1 · +4,5\,\% & 0,851 · 0,848 · 0,842 \\
-Un modelo por tramo, ponderados por probabilidad (10/90 · 15/85 · 20/80) & +0,4 · +0,8 · +1,8\,\% & 0,857 · 0,857 · 0,854 \\
-Número de clúster ($k$ = 5 · 10 · 20) & +0,4 · +0,4 · $-$0,1\,\% & 0,864 · 0,863 · 0,864 \\
-Distancias a los centros de los clústeres ($k$ = 5 · 10 · 20) & +2,1 · +2,8 · +3,6\,\% & 0,860 · 0,856 · 0,854 \\
-\textit{Un modelo por tramo con el tramo real conocido (cota teórica, no utilizable)} & \textit{$-$14,0 · $-$14,5 · $-$13,6\,\%} & \textit{0,900 · 0,905 · 0,905} \\
-\midrule
-\multicolumn{3}{@{}l}{\textit{Referencia: modelo final, corrección con e5-small (MAE 71.551 €, $R^2$ log 0,868)}} \\[2pt]
-Corrección por texto con e5-base (768 dimensiones) & $-$0,5\,\% & 0,868 \\
-Corrección por texto con e5-large (1.024 dimensiones) & $-$0,05\,\% & 0,868 \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-El resultado más revelador es el de los modelos por tramo de precio. Con el tramo real conocido, el MAE bajaría un 14\,\% y el $R^2$ logarítmico subiría de 0,863 a 0,905: si fuera posible saber de antemano si una vivienda es barata, media o cara, separar los modelos sería muy eficaz. Pero ese tramo hay que predecirlo, y el clasificador solo reconoce entre el 61\,\% y el 77\,\% de las viviendas de los tramos extremos. Cuando se equivoca, envía la vivienda a un regresor entrenado con viviendas muy distintas, y ese error pesa más que lo que ganan los regresores especializados, por lo que todas las variantes reales quedan por detrás de la referencia.
-
-Estos resultados negativos son informativos y apuntan en la misma dirección. Si ni el precio de la zona, ni la separación por tramos, ni un modelo de lenguaje más potente reducen el error, es que el modelo ya aprovecha casi toda la información disponible. El error que queda no se debe a la forma del modelo ni a que desconozca dónde está la vivienda, sino a lo que la diferencia de sus vecinas y no aparece en el anuncio, como el estado real, las calidades o las vistas concretas, y a la propia decisión del vendedor al fijar el precio.
-
-\section{Evaluación del modelo final}\label{sec:res_final}
-
-El modelo final, LightGBM con las variables ampliadas y la corrección por texto, obtiene en el conjunto de prueba un MAE de 73.322 €, un RMSE de 165.888 €, un error porcentual mediano del 15,1\,\% y un $R^2$ en euros de 0,780. En escala logarítmica, la que utiliza el modelo y gran parte de la literatura, el $R^2$ es de 0,870 y el RMSE de 0,277. La diferencia entre las dos escalas se debe a que el $R^2$ en euros depende del error al cuadrado y lo dominan las viviendas más caras: las diez con mayor error, un 0,7\,\% del conjunto de prueba y todas de 1,5 millones de euros o más, acumulan el 51\,\% del error cuadrático. En esta sección se comprueba hasta qué punto estos resultados son sólidos, se analiza el efecto de la corrección de Duan, se evalúan los intervalos de predicción y se estudia cómo construye el modelo sus predicciones, tanto para viviendas concretas como en distintas zonas de Andalucía.
-
-\subsection{Solidez de los resultados}\label{subsec:res_bootstrap}
+\section{Modelo final}
 
 La Figura~\ref{fig:res_ic_mae} muestra el MAE de prueba de todos los modelos con su intervalo de confianza del 95\,\%, obtenido mediante \textit{bootstrap}. Lo primero que llama la atención es la anchura de estos intervalos, de unos $\pm$7.000--8.000 €. Se debe a la cola de viviendas caras: según qué viviendas caigan en cada remuestreo, el error medio cambia bastante. Como consecuencia, los intervalos de los modelos de \textit{boosting} se solapan, y mirando solo esta figura no se podría afirmar que uno sea mejor que otro.
 
@@ -1430,101 +1424,6 @@ La Figura~\ref{fig:res_ic_mae} muestra el MAE de prueba de todos los modelos con
 \includegraphics[width=0.85\textwidth]{figuras/robustez/05_intervalos_confianza_mae.png}
 \caption{MAE en el conjunto de prueba de cada modelo con su intervalo de confianza del 95\,\% (\textit{bootstrap}, 2.000 remuestreos).}
 \label{fig:res_ic_mae}
-\end{figure}
-
-El \textit{bootstrap} pareado, que compara dos modelos sobre las mismas viviendas en cada remuestreo, es mucho más preciso y permite sacar conclusiones claras (Tabla~\ref{tab:res_pareado}). La mejora del modelo final respecto al modelo inicial es estadísticamente significativa en las tres métricas: reduce el MAE en 7.877 €, con un intervalo de confianza de entre 4.467 y 11.093 €, aumenta el $R^2$ en 0,042 y reduce el error porcentual mediano en 1,3 puntos. Las variables nuevas, por sí solas, ya mejoran el MAE y el error porcentual mediano de forma significativa. La corrección por texto también reduce el MAE y aumenta el $R^2$ de forma significativa, pero su efecto sobre el error porcentual mediano no lo es, por lo que el ligero empeoramiento observado en los tramos centrales es compatible con el azar.
-
-\begin{table}[htbp]
-\centering
-\small
-\caption{Comparaciones entre modelos mediante \textit{bootstrap} pareado en el conjunto de prueba. Se muestra la diferencia de MAE del primer modelo respecto al segundo, con su intervalo de confianza del 95\,\%, y si la diferencia es significativa en cada métrica.}
-\label{tab:res_pareado}
-\setlength{\tabcolsep}{4pt}
-\begin{tabular}{@{}l r c ccc@{}}
-\toprule
- & & & \multicolumn{3}{c}{\textbf{¿Significativa?}} \\
-\cmidrule(l){4-6}
-\textbf{Comparación} & \textbf{$\Delta$ MAE (€)} & \textbf{IC 95\,\%} & \textbf{MAE} & $\boldsymbol{R^2}$ & \textbf{MdAPE} \\
-\midrule
-Final vs.\ LightGBM inicial & $-$7.877 & [$-$11.093; $-$4.467] & Sí & Sí & Sí \\
-LightGBM ampliado vs.\ inicial & $-$6.363 & [$-$9.217; $-$3.110] & Sí & No & Sí \\
-Final vs.\ LightGBM ampliado & $-$1.514 & [$-$2.854; $-$220] & Sí & Sí & No \\
-\midrule
-LightGBM vs.\ XGBoost (ampliados) & $-$951 & [$-$2.561; +604] & No & No & No \\
-LightGBM vs.\ CatBoost (ampliados) & $-$3.173 & [$-$5.595; $-$975] & Sí & No & Sí \\
-LightGBM vs.\ XGBoost (iniciales) & +2.030 & [+650; +3.519] & Sí & Sí & No \\
-LightGBM vs.\ regresión lineal & $-$23.482 & [$-$28.894; $-$18.671] & Sí & Sí & Sí \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-La comparación entre algoritmos confirma lo observado en la validación cruzada. Con las variables ampliadas, LightGBM y XGBoost son estadísticamente indistinguibles en todas las métricas, y LightGBM solo supera con claridad a CatBoost. Con las variables iniciales, en cambio, XGBoost obtuvo en prueba un MAE significativamente menor que LightGBM, a pesar de que LightGBM había sido mejor en validación cruzada. Este resultado recuerda que el conjunto de prueba es una sola muestra, con sus particularidades. La selección se mantuvo con el criterio fijado de antemano, y la diferencia desaparece en el modelo ampliado. Frente a todo esto, la ventaja de los modelos de \textit{boosting} sobre la regresión lineal es amplia e inequívoca. La conclusión general es que, en este problema, la elección de las variables tiene mucho más impacto que la elección entre los distintos algoritmos de \textit{boosting}.
-
-\subsection{Corrección de Duan}\label{subsec:res_duan}
-
-Como se explicó en la Sección~\ref{subsec:metricas}, al deshacer el logaritmo el modelo estima el precio mediano y no el medio. La Tabla~\ref{tab:res_duan} muestra el efecto de la corrección de Duan \cite{duan1983smearing}, con el factor calculado a partir de los residuos fuera de muestra del entrenamiento, tanto global como por tipo de vivienda, ya que los residuos de las casas tienen más dispersión que los de los pisos. Como cabe esperar, al estimar la media mejoran las métricas cuadráticas: con el factor por grupo, el $R^2$ en euros sube de 0,780 a 0,791 y el RMSE baja un 2,5\,\%. A cambio, empeoran las métricas que se minimizan con la mediana: el MAE sube un 0,6\,\% y el error porcentual mediano pasa del 15,1\,\% al 15,8\,\%. La validación cruzada muestra la misma tendencia. La corrección reduce también el sesgo agregado: la suma de los precios predichos pasa de quedar un 6,1\,\% por debajo de la suma de los precios reales a solo un 2,0\,\%.
-
-\begin{table}[htbp]
-\centering
-\small
-\caption{Efecto de la corrección de Duan sobre el modelo final en el conjunto de prueba. En negrita, el mejor valor de cada columna.}
-\label{tab:res_duan}
-\begin{tabular}{@{}l cccc@{}}
-\toprule
-\textbf{Predicción} & $\boldsymbol{R^2}$ & \textbf{RMSE (€)} & \textbf{MAE (€)} & \textbf{MdAPE} \\
-\midrule
-Mediana (sin corrección, modelo final) & 0,780 & 165.888 & \textbf{73.322} & \textbf{15,1\,\%} \\
-Duan global (factor 1,041) & 0,788 & 162.643 & 73.804 & 15,5\,\% \\
-Duan por grupo (casas 1,059; pisos y otros 1,029) & \textbf{0,791} & \textbf{161.693} & 73.730 & 15,8\,\% \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-Las dos predicciones responden a preguntas distintas. La mediana, que se mantiene como predicción principal, es la referencia adecuada para una vivienda concreta y es coherente con los intervalos de predicción, que se construyen a partir de cuantiles. La versión corregida es preferible cuando interesa el valor medio, por ejemplo para estimar el valor total de un conjunto de viviendas.
-
-\subsection{Intervalos de predicción}\label{subsec:res_intervalos}
-
-Los intervalos de predicción conformales están bien calibrados a nivel global. En el conjunto de prueba, el intervalo del 80\,\% contiene el precio real en el 79,6\,\% de las viviendas, y el del 90\,\%, en el 91,0\,\%, muy cerca de los niveles nominales. La calibración también es buena por tipo de vivienda: las casas alcanzan un 81,8\,\% y un 91,4\,\%, y los pisos, un 78,1\,\% y un 90,8\,\%. La parte izquierda de la Figura~\ref{fig:res_intervalos} muestra estos intervalos para una muestra de viviendas de prueba.
-
-\begin{figure}[H]
-\centering
-\includegraphics[width=\textwidth]{figuras/robustez/06_intervalos_prediccion.png}
-\caption{Intervalos de predicción del 80\,\% y del 90\,\% para 70 viviendas del conjunto de prueba ordenadas por precio predicho (izquierda) y cobertura del intervalo del 80\,\% por quintil de precio real (derecha).}
-\label{fig:res_intervalos}
-\end{figure}
-
-Los intervalos son anchos. Para un piso, el intervalo del 80\,\% va desde un 25\,\% por debajo hasta un 33\,\% por encima del precio predicho, y para una casa, desde un 32\,\% por debajo hasta un 47\,\% por encima. Para una casa con un precio predicho de 300.000 €, por ejemplo, el intervalo del 80\,\% iría aproximadamente de 205.000 a 440.000 €. Puede parecer poco preciso, pero refleja de forma honesta la incertidumbre que supone estimar un precio de oferta solo con la información de un anuncio, y comunicar este rango es más útil que dar un único número que aparenta una precisión que el modelo no tiene.
-
-La calibración no es tan homogénea al desagregar por zonas y, sobre todo, por tramos de precio. Por provincias, la cobertura del intervalo del 80\,\% va del 70,9\,\% de Jaén al 88,0\,\% de Granada. Por tramos, como muestra la parte derecha de la Figura~\ref{fig:res_intervalos}, alcanza un 85\,\% en los quintiles centrales, pero baja al 69,5\,\% en el más barato y al 72,9\,\% en el más caro. Es la misma regresión hacia la media que se ha observado a lo largo de todo el capítulo, ahora reflejada en los intervalos. Esto es coherente con la teoría, ya que la predicción conformal garantiza la cobertura en promedio, pero no para cada subgrupo.
-
-\subsection{Explicaciones de predicciones individuales}\label{subsec:res_local}
-
-La Figura~\ref{fig:res_local} muestra la descomposición SHAP de las tres viviendas del conjunto de prueba seleccionadas con las reglas descritas en la Sección~\ref{subsec:analisis_shap}. En cada caso se parte del valor base del modelo, unos 245.000 €, y cada barra indica cuánto sube o baja el precio la variable correspondiente.
-
-\begin{figure}[H]
-\centering
-\includegraphics[width=\textwidth]{figuras/robustez/01_explicaciones_locales.png}
-\caption{Explicación SHAP de tres predicciones del modelo final: (a) una vivienda típica bien predicha, (b) una vivienda barata sobrestimada y (c) una vivienda cara infravalorada. Las barras naranjas aumentan el precio y las azules lo reducen.}
-\label{fig:res_local}
-\end{figure}
-
-La vivienda (a) es un piso de 82 m² en Algeciras anunciado en 240.000 €, que el modelo predice casi exactamente. Las contribuciones se compensan: la piscina, el garaje y el estado reformado suman, mientras que tener un solo baño y una superficie algo inferior a la media restan. Es interesante que la corrección por texto añada un 9\,\%, lo que indica que la descripción contiene información sobre la calidad de la vivienda que las variables estructuradas no recogen.
-
-La vivienda (b) es un piso de 110 m² en Aguilar de la Frontera (Córdoba), anunciado en 58.000 € y predicho en 87.000 €, un 51\,\% más. El modelo ya rebaja mucho el precio por la ubicación: la distancia a la costa, la latitud, un mercado poco activo, un valor de compraventa bajo y un municipio pequeño restan entre todos más de la mitad del valor base. Aun así, se queda corto. Por superficie, habitaciones y baños, el anuncio describe una vivienda que en ese municipio debería costar más, y un precio tan bajo apunta a algo que el anuncio no recoge, como el estado real de la vivienda o la necesidad de vender. En este caso, ni siquiera el texto corrige la predicción.
-
-La vivienda (c) es el caso contrario: una casa de 365 m² con cinco baños y piscina en Linares (Jaén), anunciada en 480.000 € y predicha en 298.000 €, un 38\,\% menos. Los baños y la superficie empujan el precio hacia arriba con fuerza, pero la ubicación lo frena, ya que se trata de un mercado de interior con precios bajos. Es una vivienda excepcional para su entorno, con muy pocas comparables en los datos, y el modelo la acerca al nivel de precios de la zona.
-
-Los casos (b) y (c) ilustran el mecanismo que hay detrás de la regresión hacia la media. Los mayores errores aparecen en viviendas atípicas para su ubicación, porque el modelo pondera mucho el nivel de precios de la zona y no puede saber por qué una vivienda concreta se aparta de él. En ambos casos, además, el precio real queda fuera del intervalo de predicción del 80\,\%.
-
-\subsection{Diferencias territoriales}\label{subsec:res_territorio}
-
-Por último, se analizó si las variables que determinan el precio son las mismas en toda Andalucía. La Figura~\ref{fig:res_costa_interior} compara el peso relativo de las principales variables en la costa, a menos de 10 km del mar, y en el interior. Los factores principales son comunes a ambas zonas, con la superficie, los baños, la distancia a la costa, la piscina y el valor medio de compraventa a la cabeza, pero su peso relativo cambia de forma coherente con la geografía del mercado andaluz. En el interior pesa más el contexto municipal: el número de compraventas, la población, la renta y la distancia a la capital. Lejos de la costa, el municipio en el que está la vivienda explica una parte mayor de las diferencias de precio. En la costa, en cambio, pesan más la latitud y las compraventas por habitante, un indicador indirecto de la presión turística. Dentro de la franja litoral, lo que marca las diferencias es la posición concreta y el carácter turístico de cada municipio.
-
-\begin{figure}[H]
-\centering
-\includegraphics[width=0.85\textwidth]{figuras/robustez/02_importancia_costa_interior.png}
-\caption{Peso relativo de las principales variables del modelo final en la costa (a menos de 10 km del mar) y en el interior, como porcentaje de la importancia SHAP total de cada zona.}
-\label{fig:res_costa_interior}
 \end{figure}
 
 El análisis por provincias, en la Figura~\ref{fig:res_provincias}, refuerza esta idea. En Jaén y Córdoba la superficie pesa bastante menos que en el resto, con un 8,8\,\% y un 10,4\,\% de la importancia frente al 13--15\,\% de la mayoría de provincias, mientras que el valor medio de compraventa pesa más, igual que en Málaga. En estas provincias, las diferencias de precio entre municipios son grandes en relación con las diferencias entre viviendas. Además, en Jaén y Córdoba la distancia a la costa tiene un peso elevado, lo que indica que funciona como una medida de lo alejado que está cada municipio del litoral.
@@ -1545,39 +1444,59 @@ Por último, la Figura~\ref{fig:res_equipamiento} muestra el efecto mediano de l
 \label{fig:res_equipamiento}
 \end{figure}
 
-\section{Discusión}\label{sec:discusion}
+\chapter{Herramientas, reproducibilidad y productos}\label{anx:herramientas}\label{sec:herramientas}
 
-En esta última sección se interpretan los resultados en conjunto: se contrastan con la hipótesis planteada al inicio del trabajo, se comparan con los estudios revisados en el estado del arte y se señalan sus principales limitaciones.
+Todo el trabajo se ha desarrollado en Python (versión 3.11.5), utilizando exclusivamente herramientas de código abierto. La Tabla~\ref{tab:herramientas} recoge las principales librerías, la versión utilizada y la parte del trabajo en la que intervienen. Se ejecutó en un ordenador portátil sin tarjeta gráfica, lo que también fue un criterio a la hora de elegir los modelos, en especial el modelo de lenguaje.
 
-\subsection{Contraste con la hipótesis de trabajo}\label{subsec:hipotesis}
+\begin{table}[H]
+\centering
+\small
+\caption{Principales herramientas utilizadas y versiones con las que se obtuvieron los resultados.}
+\label{tab:herramientas}
+\begin{tabularx}{\textwidth}{@{}l l >{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Herramienta} & \textbf{Versión} & \textbf{Uso en el trabajo} \\
+\midrule
+Selenium, BeautifulSoup & 4.26.1, 4.12.2 & Extracción de los anuncios de Fotocasa \\
+pandas, NumPy & 2.2.0, 1.26.0 & Integración, limpieza y preparación de los datos \\
+Shapely & 2.0.2 & Distancias a la costa y a la capital \\
+scikit-learn & 1.5.2 & Regresión lineal, Random Forest, red neuronal, \textit{ridge} y validación \\
+XGBoost, LightGBM, CatBoost & 3.2.0, 4.7.0, 1.2.10 & Modelos de \textit{gradient boosting} \\
+Optuna & 5.1.0 & Ajuste de hiperparámetros \\
+SHAP & 0.49.1 & Interpretabilidad de los modelos \\
+sentence-transformers & 6.3.0 & \textit{Embeddings} de las descripciones \\
+Matplotlib, Jupyter & 3.8.2, 1.1.1 & Análisis, figuras y notebooks \\
+Git y GitHub & --- & Control de versiones y publicación del código \\
+\LaTeX{} & --- & Redacción de la memoria \\
+\bottomrule
+\end{tabularx}
+\end{table}
 
-La hipótesis de trabajo tenía tres partes. La primera planteaba que los modelos capaces de representar relaciones no lineales, especialmente los de \textit{gradient boosting}, superarían a la regresión lineal. Los resultados la confirman con claridad. Con las variables iniciales, LightGBM redujo el MAE en torno a un 23\,\% respecto a la regresión lineal y el error porcentual mediano bajó del 23,0\,\% al 16,4\,\%, una diferencia que el \textit{bootstrap} pareado muestra como amplia y significativa. Random Forest también superó a la regresión lineal, pero quedó claramente por detrás de los tres algoritmos de \textit{boosting}. Entre estos tres, sin embargo, no se encontraron diferencias relevantes, lo que matiza la hipótesis: lo importante es el tipo de modelo, y no tanto la implementación concreta.
+\section{Organización del código}\label{subsec:organizacion}
 
-La segunda parte de la hipótesis esperaba que combinar las características de la vivienda con variables de localización y de entorno mejorara las predicciones. También se cumple, y es probablemente el resultado más relevante del trabajo. Las variables procedentes del INE y del MIVAU tienen un peso importante en el modelo inicial, y las variables añadidas en la fase de ampliación, sobre todo la distancia a la costa y los indicadores extraídos del texto, redujeron el error de forma significativa. De hecho, la mejora conseguida con las variables, de casi un 10\,\% en el MAE de prueba, es mucho mayor que cualquier diferencia entre algoritmos. En este problema, por tanto, el esfuerzo dedicado a obtener e integrar buena información ha resultado más rentable que el dedicado a elegir el modelo.
+El código se organizó separando el trabajo que hace cada paso del análisis de sus resultados. Los \textit{scripts} de la carpeta \texttt{scrapers/} se encargan de la extracción de datos, y los de la carpeta \texttt{src/} realizan cada etapa posterior del proceso: el tratamiento de las fuentes oficiales, la integración, la limpieza, el preprocesado, el modelado, la ampliación y la construcción del modelo final. Cada \textit{script} lee los ficheros que genera el anterior y guarda los suyos, de modo que cada etapa se puede volver a ejecutar sin repetir las anteriores. Además, un \textit{script} adicional (\texttt{ejecutar\_todo.py}) ejecuta en orden todo el flujo, desde los datos ya descargados hasta el modelo final, en aproximadamente una hora y media o dos horas.
 
-La tercera parte se refería a la coherencia de las variables más influyentes con la literatura. El análisis SHAP muestra que el modelo se apoya en los factores que la literatura y el sentido común señalan como determinantes del precio: el tamaño de la vivienda, medido por la superficie y el número de baños, su ubicación y el nivel de precios de su entorno, y equipamientos como la piscina o el garaje. Además, los efectos van en la dirección esperada, y algunos de ellos, como el gradiente de precios entre la costa y el interior, los ha aprendido el modelo sin que se le indicaran de forma explícita. Que la explicación del modelo sea razonable es importante, porque aumenta la confianza en que sus predicciones no se basan en relaciones espurias de los datos.
+Los resultados se analizan en cuatro notebooks de Jupyter, que se corresponden con las fases del trabajo: el análisis exploratorio, la comparación de modelos, la ampliación del modelo y la interpretabilidad y robustez del modelo final. Los notebooks no entrenan los modelos, sino que leen los resultados que guardan los \textit{scripts}, los analizan y generan las figuras de esta memoria. Así, cualquier figura del documento se puede rastrear hasta el notebook y los datos que la producen.
 
-\subsection{Comparación con otros trabajos}\label{subsec:comparacion_literatura}
+\section{Reproducibilidad}\label{subsec:reproducibilidad}
 
-Los resultados coinciden con la tendencia general de la literatura revisada, en la que los modelos basados en árboles, y en particular los de \textit{gradient boosting}, superan de forma sistemática a los modelos hedónicos lineales \cite{moragarcia2022housing, houseprice_survey2023, gutierrez2026andalusia}. La comparación directa de las métricas, sin embargo, debe hacerse con cuidado, porque cada estudio utiliza datos, ámbitos y escalas de evaluación diferentes. Por ejemplo, el $R^2$ superior a 0,91 que obtienen Mora-Garcia et al. \cite{moragarcia2022housing} está expresado en escala logarítmica, como indica su RMSE de 0,18. En esa misma escala, el modelo final de este trabajo alcanza un $R^2$ de 0,870 y un RMSE de 0,277, valores del mismo orden y algo inferiores, lo que es razonable en un ámbito de ocho provincias con mercados muy distintos. El $R^2$ de 0,780 que se da como resultado principal se calcula en euros, una escala en la que las viviendas más caras penalizan mucho más el resultado.
+Desde el principio se buscó que cualquier persona pudiera repetir el análisis y obtener los mismos resultados. Para ello se tomaron varias medidas. Todos los procesos aleatorios, como la partición de los datos, los pliegues de la validación cruzada, la búsqueda de Optuna o el entrenamiento de los modelos, utilizan una semilla fija. La partición entre entrenamiento y prueba se guardó en un fichero que forma parte del repositorio. Los umbrales de limpieza, los espacios de búsqueda y los hiperparámetros elegidos también se guardan en ficheros, y las tablas que aparecen en esta memoria se generan a partir de ellos.
 
-La referencia más comparable es el estudio de Gutiérrez et al. sobre Sevilla \cite{gutierrez2026sevilla}, que también trabaja con precios de oferta de anuncios. Su modelo Random Forest obtiene, en validación cruzada, un MAPE del 19,6\,\%, del mismo orden que el 20,6\,\% del modelo final de este trabajo en el conjunto de prueba (21,3\,\% en validación cruzada). Hay que tener en cuenta, no obstante, que ese estudio se limita a una única ciudad, mientras que este cubre 156 municipios de las ocho provincias andaluzas, con mercados tan distintos como la Costa del Sol o los municipios del interior de Jaén. Predecir con un error similar en un ámbito mucho más heterogéneo es un resultado positivo, aunque también es cierto que Gutiérrez et al. disponen de variables socioeconómicas a nivel de sección censal, más detalladas que las municipales utilizadas aquí.
+Durante el trabajo se observó que fijar las semillas no es suficiente. Al ejecutar el mismo código en dos ordenadores distintos, XGBoost producía modelos ligeramente diferentes, con diferencias en algunas predicciones individuales, debido a cambios internos entre versiones de la librería y entre sistemas. LightGBM, en cambio, dio exactamente los mismos resultados. Por este motivo, las versiones de todas las librerías se fijaron en el fichero de requisitos del repositorio, y son las que se recogen en la Tabla~\ref{tab:herramientas}.
 
-El análisis territorial también concuerda con lo observado por Gutiérrez et al. en seis ciudades andaluzas \cite{gutierrez2026andalusia}: las características estructurales de la vivienda mantienen su importancia en todas las zonas, mientras que el peso de las variables de localización y de contexto varía de una zona a otra. Este trabajo amplía esa observación a todo el territorio, mostrando que en el interior pesa más el contexto municipal y en la costa la posición concreta de la vivienda. Por último, la mejora obtenida con la información de las descripciones es coherente con trabajos como el de Baur et al. \cite{baur2023automated}, que también encuentran que el texto de los anuncios contiene información útil para la valoración. En este caso, además, se ha comprobado que la forma de incorporar esa información importa: utilizar el texto para corregir el error del modelo tabular funcionó mejor que añadirlo directamente como variables.
+Hay una parte del proceso que no se puede reproducir de forma exacta: la extracción de los anuncios, ya que el contenido de Fotocasa cambia cada día. Además, como se explicó en la Sección~\ref{sec:obtencion}, los datos extraídos no se publican. El repositorio contiene el código necesario para repetir la extracción, aunque los anuncios obtenidos serían distintos, y para repetir todo el análisis a partir de unos datos con la misma estructura.
 
-\subsection{Limitaciones}\label{subsec:limitaciones}
+\section{Productos del trabajo}\label{subsec:productos}
 
-Los resultados deben interpretarse teniendo en cuenta varias limitaciones. La más importante es que el modelo predice precios de oferta y no precios de transacción. Como se vio en el análisis exploratorio, el precio de oferta supera de forma sistemática al valor de compraventa que publica el MIVAU, por lo que el modelo estima lo que pide el vendedor y no lo que finalmente se paga. Además, el precio de oferta incluye decisiones del propio vendedor, como fijar un precio de salida optimista o rebajarlo por necesidad de vender, que ninguna variable del anuncio puede recoger.
+Como resultado del trabajo se han obtenido los siguientes productos:
 
-En segundo lugar, la principal limitación del modelo, la regresión hacia la media en los extremos de precio, se ha reducido pero no se ha eliminado. Tras la ampliación, el modelo sigue sobrestimando el quintil más barato en torno a un 13\,\% e infravalorando el más caro en torno a un 11\,\%, y los intervalos de predicción cubren menos de lo previsto en esos extremos. Como mostraron las explicaciones locales, estos errores se concentran en viviendas atípicas para su entorno, cuyo precio depende de información que el anuncio no contiene, como el estado real o la calidad de los acabados.
+\begin{itemize}
+    \item \textbf{Repositorio de código} \cite{aroca2026repo}, con los \textit{scripts} de extracción, integración, limpieza y modelado, la documentación necesaria para ejecutarlos y la partición de los datos.
+    \item \textbf{Conjunto de datos} de 6.763 viviendas en venta en Andalucía, con sus características, su ubicación y las variables procedentes de fuentes oficiales. Se ha utilizado solo con fines académicos y no se distribuye.
+    \item \textbf{Modelo final entrenado}, guardado en un fichero junto con los cuantiles necesarios para acompañar cada predicción de su intervalo, listo para estimar el precio de nuevas viviendas.
+    \item \textbf{Cuatro notebooks} de análisis, con las figuras y tablas en las que se basa esta memoria.
+    \item \textbf{Esta memoria}, que documenta el proceso y los resultados.
+\end{itemize}
 
-Los experimentos de la Sección~\ref{subsec:res_alternativas} refuerzan esta interpretación: ni el precio de las viviendas cercanas, ni separar los modelos por tramos de precio, ni un modelo de lenguaje más potente reducen el error. Lo que falta no es información sobre la ubicación ni un modelo más complejo, sino información sobre la propia vivienda y sobre la decisión de precio del vendedor.
-
-En tercer lugar, la muestra tiene limitaciones de representatividad. Procede de un único portal, se concentra en los municipios con más oferta y se recogió en un periodo concreto, entre septiembre y noviembre de 2026. Además, para garantizar la calidad de la información solo se conservaron los anuncios con ficha de detalle validada, y en la extracción inicial se perdieron con mayor frecuencia los anuncios más baratos. Aunque la extracción específica de las capitales permitió una cobertura territorial razonable, el modelo no debe aplicarse sin precaución a municipios o tipos de vivienda poco representados en los datos.
-
-Por último, algunas decisiones metodológicas tienen efectos que conviene señalar. Los términos de texto se eligieron revisando los errores sobre el conjunto de entrenamiento, lo que puede hacer la validación cruzada ligeramente optimista, aunque el conjunto de prueba confirma la mejora. Los valores SHAP describen cómo utiliza el modelo cada variable, pero no permiten extraer conclusiones causales. Y el modelo final depende de un modelo de lenguaje para calcular la corrección por texto, lo que complica su uso práctico frente a la alternativa sin corrección. Estas limitaciones, junto con las posibles formas de superarlas, se retoman en las líneas de trabajo futuro del capítulo siguiente.
-
-\bibliographystyle{plain}
-\bibliography{bibliografia}
 
 \end{document}
