@@ -826,9 +826,9 @@ El análisis de errores del modelo inicial mostró que sobrestimaba las vivienda
 
 \subsection{Otras alternativas evaluadas}\label{subsec:alternativas}
 
-Además, se evaluaron otras cuatro alternativas, dirigidas sobre todo al error en los extremos de precio, que no se incorporaron al modelo porque ninguna mejoró de forma consistente su referencia en validación cruzada. La primera añade el \textbf{precio de las viviendas cercanas}, a modo de comparables. La segunda utiliza \textbf{modelos por tramo de precio}: un clasificador asigna cada vivienda a un tramo barato, medio o caro y un regresor especializado predice su precio. Aunque con el tramo real conocido el $R^2$ logarítmico subiría de 0,863 a 0,905, el clasificador solo reconoce entre el 61 y el 77\,\% de las viviendas de los tramos extremos, y sus errores pesan más que lo que ganan los regresores. La tercera añade \textbf{clústeres} de viviendas obtenidos con $k$-medias, eligiendo el número de grupos con el coeficiente de silueta, como variable o como distancias a los centros. La cuarta repite la corrección por texto con \textbf{modelos de lenguaje más grandes}, que dan diferencias de milésimas en el $R^2$. Su descripción y sus resultados se recogen en el Anexo~\ref{anx:alternativas}.
+Además, se evaluaron otras cuatro alternativas, dirigidas sobre todo a los extremos de precio, que no se incorporaron porque ninguna mejoró de forma consistente su referencia. La primera añade el \textbf{precio de las viviendas cercanas}, a modo de comparables. La segunda utiliza \textbf{modelos por tramo de precio}: un clasificador asigna cada vivienda a un tramo barato, medio o caro y un regresor especializado predice su precio. Aunque con el tramo real conocido el $R^2$ logarítmico subiría de 0,863 a 0,905, el clasificador solo reconoce entre el 61 y el 77\,\% de las viviendas de los tramos extremos, y sus errores pesan más que lo que ganan los regresores. La tercera añade \textbf{clústeres} de viviendas obtenidos con $k$-medias, eligiendo el número de grupos con el coeficiente de silueta, como variable o como distancias a los centros. La cuarta repite la corrección por texto con \textbf{modelos de lenguaje más grandes}, que dan diferencias de milésimas en el $R^2$. Su descripción y sus resultados se recogen en el Anexo~\ref{anx:alternativas}.
 
-\label{subsec:modelo_final}El \textbf{modelo final} es el mejor modelo tabular con las variables ampliadas, LightGBM, más la corrección por texto. Sobre él se calcularon los intervalos de predicción y los análisis de interpretabilidad, y se guardó junto con los cuantiles de los intervalos para predecir el precio de nuevas viviendas sin volver a entrenarlo.
+\label{subsec:modelo_final}El \textbf{modelo final} es LightGBM con las variables ampliadas más la corrección por texto; sobre él se calcularon los intervalos de predicción y la interpretabilidad.
 
 \chapter{Resultados}\label{cap:resultados}
 
@@ -1099,20 +1099,23 @@ Por último, algunas decisiones metodológicas tienen efectos que conviene seña
 
 \appendix
 \addto\captionsspanish{\renewcommand{\appendixname}{Anexo}}
+\renewcommand{\appendixname}{Anexo}
 
 \chapter{Trabajos relacionados}\label{anx:literatura}
+
+La Tabla~\ref{tab:literatura_inmobiliaria} resume los trabajos más relacionados con este TFM (Capítulo~\ref{cap:estado_arte}).
 
 \begin{table}[H]
 \centering
 \caption{Comparación de trabajos relevantes sobre predicción y valoración inmobiliaria.}
 \label{tab:literatura_inmobiliaria}
-\small
-\renewcommand{\arraystretch}{1.35}
+\footnotesize
+\renewcommand{\arraystretch}{1.1}
 
 \begin{tabularx}{\textwidth}{
->{\raggedright\arraybackslash}p{3.2cm}
+>{\raggedright\arraybackslash}p{3.0cm}
 >{\raggedright\arraybackslash}X
->{\raggedright\arraybackslash}p{3.2cm}
+>{\raggedright\arraybackslash}p{4.6cm}
 }
 
 \toprule
@@ -1378,7 +1381,7 @@ La Tabla~\ref{tab:res_alternativas} resume los resultados de las cuatro alternat
 \caption{Alternativas evaluadas para mejorar el modelo, en validación cruzada (cinco pliegues): cambio del MAE respecto a la referencia de cada experimento y $R^2$ en escala logarítmica. Cuando se probaron varias configuraciones, los valores aparecen en el orden indicado entre paréntesis.}
 \label{tab:res_alternativas}
 \setlength{\tabcolsep}{5pt}
-\begin{tabular}{@{}>{\raggedright\arraybackslash}p{7.6cm} r r@{}}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{9.3cm} r r@{}}
 \toprule
 \textbf{Alternativa} & \textbf{Cambio del MAE} & $\boldsymbol{R^2}$ \textbf{log} \\
 \midrule
@@ -1388,15 +1391,15 @@ Precio de las vecinas del mismo tipo & +1,0\,\% & 0,862 \\
 Precio de las vecinas, hiperparámetros reajustados & +0,9\,\% & 0,864 \\
 Un modelo por tramo, el del tramo más probable (10/90 · 15/85 · 20/80) & +2,5 · +3,1 · +4,5\,\% & 0,851 · 0,848 · 0,842 \\
 Un modelo por tramo, ponderados por probabilidad (10/90 · 15/85 · 20/80) & +0,4 · +0,8 · +1,8\,\% & 0,857 · 0,857 · 0,854 \\
-Número de clúster, $k$ elegida por silueta ($k$ = 2) & +0,8\,\% & 0,863 \\
-Distancias a los centros, $k$ elegida por silueta ($k$ = 2) & +0,8\,\% & 0,863 \\
+Número de clúster, $k$ por silueta ($k$ = 2) & +0,8\,\% & 0,863 \\
+Distancias a los centros, $k$ por silueta ($k$ = 2) & +0,8\,\% & 0,863 \\
 Número de clúster, sensibilidad ($k$ = 5 · 10 · 20) & +0,4 · +0,4 · $-$0,1\,\% & 0,864 · 0,863 · 0,864 \\
 Distancias a los centros, sensibilidad ($k$ = 5 · 10 · 20) & +2,1 · +2,8 · +3,6\,\% & 0,860 · 0,856 · 0,854 \\
-\textit{Un modelo por tramo con el tramo real conocido (cota teórica, no utilizable)} & \textit{$-$14,0 · $-$14,5 · $-$13,6\,\%} & \textit{0,900 · 0,905 · 0,905} \\
+\textit{Un modelo por tramo con el tramo real (cota teórica, no utilizable)} & \textit{$-$14,0 · $-$14,5 · $-$13,6\,\%} & \textit{0,900 · 0,905 · 0,905} \\
 \midrule
 \multicolumn{3}{@{}l}{\textit{Referencia: modelo final, corrección con e5-small (MAE 71.551 €, $R^2$ log 0,868)}} \\[2pt]
-Corrección por texto con e5-base (768 dimensiones) & $-$0,5\,\% & 0,868 \\
-Corrección por texto con e5-large (1.024 dimensiones) & $-$0,05\,\% & 0,868 \\
+Corrección con e5-base (768 dimensiones) & $-$0,5\,\% & 0,868 \\
+Corrección con e5-large (1.024 dimensiones) & $-$0,05\,\% & 0,868 \\
 \bottomrule
 \end{tabular}
 \end{table}
