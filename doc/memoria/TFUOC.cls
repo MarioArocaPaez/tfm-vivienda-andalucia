@@ -272,18 +272,18 @@ I aquí tens el resultat \@parcla i el títol és: \@title
 \newcommand{\resumcode}{Resumen del trabajo}
 %-----Textos llicència
 \newcommand{\ccByNcNd}{
-Esta obra esta sujeta a una licencia de Reconocimiento-NoComercial-SinObraDerivada \\ \url{https://creativecommons.org/licenses/by-nc/3.0/es/}}
+Esta obra esta sujeta a una licencia de Reconocimiento-NoComercial-SinObraDerivada \\ \url{https://creativecommons.org/licenses/by-nc-nd/3.0/es/}}
 \newcommand{\ccByNcSa}{
-Esta obra esta sujeta a una licencia de Reconocimiento-NoComercial-CompartirIgual \\ \url{https://creativecommons.org/licenses/by-nc/3.0/es/}}
+Esta obra esta sujeta a una licencia de Reconocimiento-NoComercial-CompartirIgual \\ \url{https://creativecommons.org/licenses/by-nc-sa/3.0/es/}}
 \newcommand{\ccByNc}{
 Esta obra esta sujeta a una licencia de Reconocimiento-NoComercial  \\ \url{https://creativecommons.org/licenses/by-nc/3.0/es/}}
 \newcommand{\ccByNd}{
-Esta obra esta sujeta a una licencia de Reconocimiento-SinObraDerivada \\ \url{https://creativecommons.org/licenses/by-nc/3.0/es/}}
+Esta obra esta sujeta a una licencia de Reconocimiento-SinObraDerivada \\ \url{https://creativecommons.org/licenses/by-nd/3.0/es/}}
 \newcommand{\ccBySa}{
-Esta obra esta sujeta a una licencia de Reconocimiento-CompartirIgual \\  \url{https://creativecommons.org/licenses/by-nc/3.0/es/}}
+Esta obra esta sujeta a una licencia de Reconocimiento-CompartirIgual \\  \url{https://creativecommons.org/licenses/by-sa/3.0/es/}}
 \newcommand{\ccBy}{
 Esta obra esta sujeta a una licencia de Reconocimiento
- \\  \url{https://creativecommons.org/licenses/by-nc/3.0/es/}}
+ \\  \url{https://creativecommons.org/licenses/by/3.0/es/}}
  \newcommand{\GNU}{
  Copyright \copyright  \@author\\
 
@@ -317,18 +317,18 @@ Reservados todos los derechos. Está prohibida la reproducción total o parcial 
 
 %-----Textos llicència
 \newcommand{\ccByNcNd}{
-Aquesta obra està subjecta a una llicència de Reconeixement-NoComercial-SenseObraDerivada \\ \url{https://creativecommons.org/licenses/by-nc/3.0/es/}}
+Aquesta obra està subjecta a una llicència de Reconeixement-NoComercial-SenseObraDerivada \\ \url{https://creativecommons.org/licenses/by-nc-nd/3.0/es/}}
 \newcommand{\ccByNcSa}{
-Aquesta obra està subjecta a una llicència de Reconeixement-NoComercial-CompartirIgual \\ \url{https://creativecommons.org/licenses/by-nc/3.0/es/}}
+Aquesta obra està subjecta a una llicència de Reconeixement-NoComercial-CompartirIgual \\ \url{https://creativecommons.org/licenses/by-nc-sa/3.0/es/}}
 \newcommand{\ccByNc}{
 Aquesta obra està subjecta a una llicència de Reconeixement-NoComercial  \\ \url{https://creativecommons.org/licenses/by-nc/3.0/es/}}
 \newcommand{\ccByNd}{
-Aquesta obra està subjecta a una llicència de Reconeixement-SenseObraDerivada \\ \url{https://creativecommons.org/licenses/by-nc/3.0/es/}}
+Aquesta obra està subjecta a una llicència de Reconeixement-SenseObraDerivada \\ \url{https://creativecommons.org/licenses/by-nd/3.0/es/}}
 \newcommand{\ccBySa}{
-Aquesta obra està subjecta a una llicència de Reconeixement-CompartirIgual  \\ \url{https://creativecommons.org/licenses/by-nc/3.0/es/}}
+Aquesta obra està subjecta a una llicència de Reconeixement-CompartirIgual  \\ \url{https://creativecommons.org/licenses/by-sa/3.0/es/}}
 \newcommand{\ccBy}{
 Aquesta obra està subjecta a una llicència de Reconeixement
- \\\  \url{https://creativecommons.org/licenses/by-nc/3.0/es/}}
+ \\\  \url{https://creativecommons.org/licenses/by/3.0/es/}}
  \newcommand{\GNU}{
  Copyright \copyright  \@author\\
 Permission is granted to copy, distribute and/or modify this document under the terms of the GNU Free Documentation License, Version 1.3 or any later version published by the Free Programari Foundation; with no Invariant Sections, no Front-Cover Texts, and no Back-Cover Texts. 
@@ -358,18 +358,18 @@ Reservats tots els drets. Està prohibit la reproducció total o parcial d'aques
 
 %-----Textos llicència
 \newcommand{\ccByNcNd}{
-This work is under the license Attribution-NonCommercial-NoDerivatives \\ \url{https://creativecommons.org/licenses/by-nc/3.0}}
+This work is under the license Attribution-NonCommercial-NoDerivatives \\ \url{https://creativecommons.org/licenses/by-nc-nd/3.0}}
 \newcommand{\ccByNcSa}{
-This work is under the license Attribution-NonCommercial-ShareAlike \\ \url{https://creativecommons.org/licenses/by-nc/3.0}}
+This work is under the license Attribution-NonCommercial-ShareAlike \\ \url{https://creativecommons.org/licenses/by-nc-sa/3.0}}
 \newcommand{\ccByNc}{
 This work is under the license Attribution-NonCommercial \\ \url{https://creativecommons.org/licenses/by-nc/3.0}}
 \newcommand{\ccByNd}{
-This work is under the license Attribution-NoDerivatives \\ \url{https://creativecommons.org/licenses/by-nc/3.0}}
+This work is under the license Attribution-NoDerivatives \\ \url{https://creativecommons.org/licenses/by-nd/3.0}}
 \newcommand{\ccBySa}{
-This work is under the license Attribution-ShareAlike  \\ \url{https://creativecommons.org/licenses/by-nc/3.0}}
+This work is under the license Attribution-ShareAlike  \\ \url{https://creativecommons.org/licenses/by-sa/3.0}}
 \newcommand{\ccBy}{
 This license lets others distribute, remix, adapt, and build upon your work, even commercially, as long as they credit you for the original creation. This is the most accommodating of licenses offered. Recommended for maximum dissemination and use of licensed materials.
- \\\  \url{https://creativecommons.org/licenses/by-nc/3.0}}
+ \\\  \url{https://creativecommons.org/licenses/by/3.0}}
  \newcommand{\GNU}{
  Copyright \copyright  \@author\\
 Permission is granted to copy, distribute and/or modify this document under the terms of the GNU Free Documentation License, Version 1.3 or any later version published by the Free Programari Foundation; with no Invariant Sections, no Front-Cover Texts, and no Back-Cover Texts. 

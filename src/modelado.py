@@ -74,7 +74,9 @@ def metricas(y_log, pred_log):
     """Métricas de evaluación, todas en la escala original (euros).
 
     El modelo se entrena sobre log(precio); la predicción se devuelve a euros con
-    exp(), que estima la mediana del precio condicionada a las variables.
+    exp(), que estima la media geométrica condicional del precio (la mediana solo si
+    los residuos en log son simétricos) y queda por debajo de la media; la corrección
+    de Duan se analiza en experimento_duan.py.
     """
     y, p = np.exp(np.asarray(y_log)), np.exp(np.asarray(pred_log))
     ape = np.abs(p - y) / y

@@ -300,7 +300,7 @@ Ni e5-base ni e5-large mejoran de forma consistente (R² logarítmico en validac
 
 ### Experimento: corrección de Duan al volver a euros
 
-El modelo predice log(precio) y exp() devuelve la mediana del precio, no su media. `src/experimento_duan.py` aplica la corrección de Duan (*smearing*): multiplica las predicciones por la media de exp(residuo), estimada con los residuos fuera de muestra, de forma global o por grupo (casas y pisos y otros). No reentrena nada.
+El modelo predice log(precio) y exp() devuelve la media geométrica condicional del precio (la mediana solo si los residuos en log son simétricos), que queda por debajo de su media. `src/experimento_duan.py` aplica la corrección de Duan (*smearing*): multiplica las predicciones por la media de exp(residuo), estimada con los residuos fuera de muestra, de forma global o por grupo (casas y pisos y otros). No reentrena nada.
 
 | Prueba | R² euros | RMSE | MAE | MdAPE |
 |---|---|---|---|---|
@@ -320,6 +320,24 @@ python src/experimento_duan.py   # segundos
 
 ```bash
 python src/experimento_clusters.py   # ~2 min
+```
+
+### Comprobaciones de validez
+
+`src/auditoria.py` (segundos, sin reentrenar) responde a las preguntas que un evaluador puede hacer sobre la validez de los resultados:
+
+- **Referencia por comparables:** superficie × mediana del €/m² de las viviendas de entrenamiento del mismo municipio y tipo. En prueba: MAE 124.950 € y MdAPE 25,8 %, frente a 73.322 € y 15,1 % del modelo final (−41 % de MAE).
+- **Distribución del error:** el 36 % de las viviendas de prueba con error < 10 %, el 62 % < 20 % y el 79 % < 30 %; percentil 90 del 43,8 %.
+- **Intervalos por segmentos:** cobertura del 80 % en conjunto, pero del 65 % por debajo de 100 mil € y del 54 % por encima de 1 M€.
+- **Sesgo de selección:** los anuncios que perdieron la ficha de detalle son algo más baratos (mediana de 215.000 € frente a 240.000 €) y más a menudo pisos, con el mismo €/m² mediano.
+- **Casi duplicados** entre entrenamiento y prueba (misma ficha ±5 % y texto casi idéntico): 63 viviendas; sin ellas, el MdAPE pasa del 15,1 % al 15,7 %.
+
+`src/experimento_validez.py` comprueba que la corrección por texto no aprovecha el precio escrito en la descripción (embeddings recalculados con los importes tapados) y compara la validación cruzada aleatoria con una espacial, por municipio y por bloques de 20 km. Tapar los importes no cambia nada (MAE 71.552 € frente a 71.561 €; R² log 0,868 en ambos casos): la mejora del texto no es una fuga. En municipios no vistos el error sube (MdAPE del 15,5 % al 20,2 %; R² log de 0,868 a 0,799), sobre todo en las capitales.
+
+```bash
+python src/auditoria.py                          # segundos
+python src/embeddings_texto.py --sin-importes    # ~5-10 min
+python src/experimento_validez.py                # ~10 min
 ```
 
 ### Redes neuronales
@@ -475,6 +493,8 @@ tfm-vivienda-andalucia/
 │   ├── experimento_texto.py          experimento: modelos de lenguaje más grandes para el texto
 │   ├── experimento_duan.py           experimento: corrección de Duan al volver a euros
 │   ├── experimento_clusters.py       experimento descartado: clústeres de viviendas como variable
+│   ├── experimento_validez.py        validez: fuga por los importes del texto y validación espacial
+│   ├── auditoria.py                  validez: referencia por €/m², errores, intervalos, sesgo de selección, casi duplicados
 │   ├── modelo_final.py               modelo final e intervalos de predicción
 │   ├── predecir.py                   predicción de nuevas viviendas con el modelo final
 │   ├── mapa_predicciones.py          mapa interactivo de precio real frente a predicho
