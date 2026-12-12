@@ -642,7 +642,7 @@ footer a{color:#fff}
         <p class="clave" id="clave-cobertura"></p>
         <div class="leyenda"><span><i class="linea"></i>Objetivo: 80 %</span></div>
         <div id="g-cobertura"></div>
-        <div class="pie">Porcentaje de viviendas de prueba cuyo precio real cae dentro del intervalo conformal.</div>
+        <div class="pie">Porcentaje de viviendas de prueba cuyo precio real cae dentro del intervalo de predicción.</div>
       </div>
       <div class="tarjeta c6">
         <h3>Error típico por provincia</h3>
@@ -654,7 +654,7 @@ footer a{color:#fff}
         <p class="clave" id="clave-anchura"></p>
         <div id="g-anchura"></div>
         <div class="minis" id="g-err-tipo" style="margin-top:18px"></div>
-        <div class="pie">Intervalos conformales calibrados por separado para casas y para pisos y otros (Mondrian).</div>
+        <div class="pie">Intervalos empíricos, calibrados con los residuos fuera de muestra por separado para casas y para pisos y otros.</div>
       </div>
     </div>
   </section>
@@ -909,7 +909,7 @@ barrasDobles($("g-equip"), eq.map(q => ({et: q.equipamiento, a: q.costa, b: q.in
   tip: `<b>${q.equipamiento}</b><br>Costa: ${signo(q.costa)}<br>Interior: ${signo(q.interior)}`})), [C.azul, C.naranja], {min: -1});
 
 /* ---------- 06 Fiabilidad ---------- */
-$("intro-fiabilidad").innerHTML = `Cada predicción va acompañada de un intervalo conformal. En prueba, el ${pct(K.cobertura80)} de los precios reales cae dentro del intervalo del 80 % y el ${pct(K.cobertura90)} dentro del 90 %: la calibración global se cumple. Por segmentos, el modelo funciona mejor en el centro del mercado.`;
+$("intro-fiabilidad").innerHTML = `Cada predicción va acompañada de un intervalo de predicción, calibrado con los residuos fuera de muestra del entrenamiento. En prueba, el ${pct(K.cobertura80)} de los precios reales cae dentro del intervalo del 80 % y el ${pct(K.cobertura90)} dentro del 90 %: la cobertura global es la prevista. Por segmentos es menor en los extremos de precio, donde el modelo se equivoca más.`;
 const qs = D.quintiles;
 $("clave-sesgo").textContent = `El modelo tiende al centro: sobreestima las viviendas más baratas (${signo(qs[0].sesgo)}) y subestima las más caras (${signo(qs.at(-1).sesgo)}).`;
 const sMax = Math.ceil(Math.max(...qs.map(q => Math.abs(q.sesgo))) + 1);
@@ -951,7 +951,7 @@ mancuernas($("g-territorio"), D.territorio.map(t => ({et: t.variable, a: t.costa
   tip: `<b>${t.variable}</b><br>Costa: ${pct(t.costa)} · Interior: ${pct(t.interior)}`})),
   {tabla: tablaDatos(["Variable", "Costa", "Interior"], D.territorio.map(t => [t.variable, pct(t.costa), pct(t.interior)]))});
 
-$("nota-metodo").innerHTML = `Métricas sobre el conjunto de prueba (${num(D.n_prueba)} viviendas, 20 % de la muestra, estratificado) salvo las marcadas como validación cruzada. Modelo final: LightGBM con variables de texto, geografía y renta, más una corrección por <i>embeddings</i> del texto e intervalos conformales Mondrian. Importancias calculadas con SHAP.`;
+$("nota-metodo").innerHTML = `Métricas sobre el conjunto de prueba (${num(D.n_prueba)} viviendas, 20 % de la muestra, estratificado) salvo las marcadas como validación cruzada. Modelo final: LightGBM con variables de texto, geografía y renta, más una corrección por <i>embeddings</i> del texto e intervalos de predicción empíricos (cuantiles de los residuos fuera de muestra por tipo de vivienda, inspirados en la predicción conformal). Importancias calculadas con SHAP.`;
 
 /* ---------- Tooltip (ratón y táctil) ---------- */
 const tip = $("tip");

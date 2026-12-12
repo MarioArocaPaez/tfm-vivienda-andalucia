@@ -332,7 +332,7 @@ python src/experimento_clusters.py   # ~2 min
 - **Sesgo de selección:** los anuncios que perdieron la ficha de detalle son algo más baratos (mediana de 215.000 € frente a 240.000 €) y más a menudo pisos, con el mismo €/m² mediano.
 - **Casi duplicados** entre entrenamiento y prueba (misma ficha ±5 % y texto casi idéntico): 63 viviendas; sin ellas, el MdAPE pasa del 15,1 % al 15,7 %.
 
-`src/experimento_validez.py` comprueba que la corrección por texto no aprovecha el precio escrito en la descripción (embeddings recalculados con los importes tapados) y compara la validación cruzada aleatoria con una espacial, por municipio y por bloques de 20 km. Tapar los importes no cambia nada (MAE 71.552 € frente a 71.561 €; R² log 0,868 en ambos casos): la mejora del texto no es una fuga. En municipios no vistos el error sube (MdAPE del 15,5 % al 20,2 %; R² log de 0,868 a 0,799), sobre todo en las capitales.
+`src/experimento_validez.py` comprueba que la corrección por texto no aprovecha el precio escrito en la descripción (embeddings recalculados con los importes tapados) y compara la validación cruzada aleatoria con una espacial, por municipio y por bloques de 20 km. Tapar los importes apenas cambia el resultado (MAE 71.552 € frente a 71.561 €; R² log 0,868 en ambos casos): no se observa una dependencia relevante de los importes detectados y tapados. En municipios no vistos el error sube (MdAPE del 15,5 % al 20,2 %; R² log de 0,868 a 0,799), sobre todo en las capitales.
 
 ```bash
 python src/auditoria.py                          # segundos
@@ -370,7 +370,7 @@ python src/redes_neuronales.py                # ~3 min
 
 ### Interpretabilidad y robustez del modelo final
 
-`src/modelo_final.py` construye el modelo final (LightGBM ampliado más la corrección por texto) y calcula **intervalos de predicción conformales** a partir de sus residuos fuera de muestra. Guarda también el modelo ajustado en `models/modelo_final.joblib`. `notebooks/04_interpretabilidad_y_robustez.ipynb` completa la evaluación:
+`src/modelo_final.py` construye el modelo final (LightGBM ampliado más la corrección por texto) y calcula **intervalos de predicción empíricos** con los cuantiles de sus residuos fuera de muestra, inspirados en la predicción conformal (no es el procedimiento CV+ formal, así que no se presupone una garantía teórica de cobertura: se evalúa en prueba). Guarda cuantiles para el modelo con texto y para el modelo sin texto, que usa `predecir.py` cuando una vivienda no tiene descripción. Guarda también el modelo ajustado en `models/modelo_final.joblib`. `notebooks/04_interpretabilidad_y_robustez.ipynb` completa la evaluación:
 
 - **Explicaciones locales (SHAP):** descomposición de la predicción de viviendas concretas. Los mayores errores se dan en viviendas atípicas para su ubicación, que el modelo acerca al nivel de precios de su entorno.
 - **Diferencias territoriales:** los factores principales son comunes, pero en el interior pesa más el contexto municipal (actividad del mercado, población, renta) y en la costa la posición y la intensidad turística.
@@ -430,15 +430,16 @@ Se publica en la raíz de GitHub Pages, [marioarocapaez.github.io/tfm-vivienda-a
 
 ### Ejecución completa
 
-`src/ejecutar_todo.py` ejecuta en orden todo el flujo, desde los datos de Fotocasa ya descargados hasta el modelo final (≈ 1,5–2 h en un portátil):
+`src/ejecutar_todo.py` ejecuta en orden el flujo principal, desde los datos de Fotocasa ya descargados hasta el modelo final (≈ 1,5–2 h en un portátil). Con `--completo` ejecuta además los experimentos complementarios, las comprobaciones de validez, el panel, el mapa y la exportación de resultados agregados, de modo que se reproducen todas las cifras de la memoria:
 
 ```bash
 python src/ejecutar_todo.py --lista            # pasos disponibles
-python src/ejecutar_todo.py                    # todo
+python src/ejecutar_todo.py                    # flujo principal
+python src/ejecutar_todo.py --completo         # además, experimentos, validez y productos
 python src/ejecutar_todo.py --desde ampliado   # reanudar desde un paso
 ```
 
-La partición entrenamiento/prueba de referencia está versionada en `data/procesado/particion.csv`, de modo que los resultados son reproducibles. `python src/preprocesado.py` solo genera una partición nueva si se le pasa `--regenerar-particion`.
+La partición entrenamiento/prueba de referencia está versionada en `data/procesado/particion.csv`, de modo que los resultados son reproducibles. Guarda un hash del identificador de cada anuncio (no el identificador de Fotocasa) y el conjunto asignado; `cargar_particion()` comprueba que coincide exactamente con los datos y falla si no, en lugar de descartar anuncios en silencio. `python src/preprocesado.py` solo genera una partición nueva si se le pasa `--regenerar-particion`.
 
 ## Código de referencia
 
@@ -499,7 +500,8 @@ tfm-vivienda-andalucia/
 │   ├── predecir.py                   predicción de nuevas viviendas con el modelo final
 │   ├── mapa_predicciones.py          mapa interactivo de precio real frente a predicho
 │   ├── dashboard.py                  panel web con los resultados clave
-│   └── ejecutar_todo.py              ejecución completa del flujo
+│   ├── exportar_resultados.py        copia los resultados agregados a resultados/
+│   └── ejecutar_todo.py              ejecución del flujo (principal o --completo)
 │
 ├── docs/
 │   ├── index.html                    panel de resultados (GitHub Pages)
@@ -632,7 +634,7 @@ El flujo completo, desde los datos descargados hasta el modelo final, se ejecuta
 6. Ampliación con variables de texto, geografía y renta, estudio de ablación, MLP y corrección por texto con un modelo de lenguaje (`variables_extra.py`, `ablacion_variables.py`, `embeddings_texto.py`, `redes_neuronales.py`, notebook 03).
 7. Modelo final con intervalos de predicción conformales, interpretabilidad con SHAP, análisis territorial y robustez con *bootstrap* (`modelo_final.py`, notebook 04).
 
-Todas las decisiones (hiperparámetros, elección de modelo, incorporación de variables) se toman con validación cruzada sobre el conjunto de entrenamiento; el conjunto de prueba solo se usa para la evaluación final.
+Todas las decisiones (hiperparámetros, elección de modelo, incorporación de variables) se toman con validación cruzada sobre el conjunto de entrenamiento, y el conjunto de prueba se usa para medir el error de los modelos ya decididos. Como se consultó en varias etapas (modelo inicial, ampliado y final), no puede descartarse por completo un ligero sobreajuste adaptativo; la similitud entre validación cruzada y prueba aporta evidencia de estabilidad. Los mismos pliegues sirven para ajustar los hiperparámetros con Optuna y para comparar modelos, por lo que las métricas de validación cruzada son sobre todo un criterio de selección (una estimación independiente requeriría validación cruzada anidada).
 
 ## Métricas de evaluación
 
@@ -651,11 +653,11 @@ El criterio de ajuste y de selección es el RMSE del logaritmo del precio en val
 
 - **Semillas fijas** en la partición, los pliegues de validación cruzada, Optuna y el entrenamiento de los modelos.
 - **Partición versionada:** `data/procesado/particion.csv` forma parte del repositorio y todos los experimentos la leen en lugar de volver a dividir los datos. Solo se regenera con `python src/preprocesado.py --regenerar-particion`.
-- **Parámetros en ficheros:** umbrales de limpieza (`UMBRALES` en `limpieza.py`), espacios de búsqueda y hiperparámetros elegidos (`espacios_busqueda.csv`, `hiperparametros.json`) y cuantiles conformales (`cuantiles_conformales.json`). Las cifras de las tablas de la memoria proceden de ellos.
+- **Parámetros en ficheros:** umbrales de limpieza (`UMBRALES` en `limpieza.py`), espacios de búsqueda y hiperparámetros elegidos (`espacios_busqueda.csv`, `hiperparametros.json`) y cuantiles de los intervalos (`cuantiles_conformales.json` y `cuantiles_tabular.json`). Las tablas agregadas se publican en `resultados/` (`python src/exportar_resultados.py`), sin información de viviendas individuales. Las cifras de las tablas de la memoria proceden de ellos.
 - **Versiones exactas** de todas las dependencias en `requirements.txt` (Python 3.11.5). Es necesario: con otras versiones o en otro sistema, XGBoost produce modelos ligeramente distintos con la misma semilla; LightGBM, el modelo final, da resultados idénticos.
 - **Figuras trazables:** los notebooks no entrenan modelos; leen los resultados guardados por los scripts y generan todas las figuras de `doc/figuras/`.
 
-Lo único que no se puede reproducir de forma exacta es la extracción, porque el contenido de Fotocasa cambia cada día y los anuncios extraídos no se publican. Con unos datos de la misma estructura, `python src/ejecutar_todo.py` repite todo el análisis.
+Lo único que no se puede reproducir de forma exacta es la extracción, porque el contenido de Fotocasa cambia cada día y los anuncios extraídos no se publican. Con unos datos de la misma estructura (y una partición nueva), `python src/ejecutar_todo.py` repite todo el análisis.
 
 ## Consideraciones y limitaciones
 

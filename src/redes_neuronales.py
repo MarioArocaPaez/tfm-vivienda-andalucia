@@ -51,7 +51,7 @@ from sklearn.preprocessing import FunctionTransformer, StandardScaler
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from modelado import CV, RESULTADOS, construir, metricas, metricas_cv  # noqa: E402
-from preprocesado import cargar_datos, preparar  # noqa: E402
+from preprocesado import cargar_datos, cargar_particion, preparar  # noqa: E402
 
 warnings.filterwarnings("ignore", category=UserWarning)
 
@@ -120,7 +120,7 @@ def cargar_embeddings(ids, fichero=EMBEDDINGS):
 
 def main():
     X_train, X_test, y_train, y_test, ctx = preparar(grupos=GRUPOS)
-    particion = pd.read_csv(os.path.join(os.path.dirname(RESULTADOS), "particion.csv"), dtype={"id_anuncio": str})
+    particion = cargar_particion()
     ids = cargar_datos().merge(particion, on="id_anuncio")
     E_train = cargar_embeddings(ids.loc[ids["conjunto"] == "entrenamiento", "id_anuncio"])
     E_test = cargar_embeddings(ids.loc[ids["conjunto"] == "prueba", "id_anuncio"])

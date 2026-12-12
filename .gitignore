@@ -2,7 +2,7 @@
 # Datos: no se publican (ver README, "Datos no incluidos")
 # ---------------------------------------------------------------
 data/**/*.csv
-# Excepción: partición entrenamiento/prueba de referencia (solo identificadores)
+# Excepción: partición entrenamiento/prueba de referencia (hash del identificador y conjunto)
 !data/procesado/particion.csv
 data/**/*.json
 data/**/*.jsonl

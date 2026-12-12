@@ -47,7 +47,7 @@ import variables_extra  # noqa: E402
 from limpieza import ANTIGUEDADES  # noqa: E402
 from modelado import MODELOS_DIR  # noqa: E402
 from modelo_final import NIVELES, grupo_vivienda, intervalo  # noqa: E402
-from preprocesado import BINARIAS, CATEGORICAS, DATOS, NUMERICAS  # noqa: E402
+from preprocesado import BINARIAS, CATEGORICAS, DATOS, NUMERICAS, cargar_particion  # noqa: E402
 
 MODELO_FINAL = os.path.join(MODELOS_DIR, "modelo_final.joblib")
 
@@ -101,6 +101,11 @@ class Predictor:
         self.modelo = guardado["modelo"]
         self.columnas = guardado["columnas"]
         self.cuantiles = guardado["cuantiles"]
+        # Intervalos calibrados con el modelo sin texto (modelos guardados antes de este cambio no los tienen)
+        self.cuantiles_tabular = guardado.get("cuantiles_tabular", guardado["cuantiles"])
+        self.municipios_muestra = guardado.get("municipios_entrenamiento")
+        if self.municipios_muestra is not None:
+            self.municipios_muestra = set(self.municipios_muestra)
         self.categorias = {c: [col[len(c) + 1:] for col in self.columnas if col.startswith(c + "_")]
                            for c in CATEGORICAS}
         self._cargar_contexto()
@@ -124,10 +129,13 @@ class Predictor:
         mun["es_capital"] = (mun.municipio_ine == mun.provincia).astype(int)
         self.municipios = mun.set_index(["provincia", "clave"])
         self.valor_provincial = ref.set_index("provincia")
-        # Municipios con viviendas en el entrenamiento (si los datos están disponibles)
-        self.municipios_muestra = None
-        if os.path.exists(DATOS):
-            muestra = pd.read_csv(DATOS, usecols=["cod_ine"], encoding="utf-8-sig")
+        # Municipios con viviendas en el entrenamiento: se guardan en el modelo; si es un modelo
+        # antiguo, se obtienen de los datos y la partición (solo el conjunto de entrenamiento)
+        if getattr(self, "municipios_muestra", None) is None and os.path.exists(DATOS):
+            muestra = pd.read_csv(DATOS, usecols=["id_anuncio", "cod_ine"], encoding="utf-8-sig",
+                                  dtype={"id_anuncio": str})
+            muestra = muestra.merge(cargar_particion(muestra), on="id_anuncio")
+            muestra = muestra[muestra["conjunto"] == "entrenamiento"]
             self.municipios_muestra = set(muestra.cod_ine.dropna().astype(int).astype(str).str.zfill(5))
 
     def _municipio(self, provincia, municipio):
@@ -271,7 +279,8 @@ class Predictor:
                 r["avisos"].append("Sin corrección por texto (no hay título ni descripción, o no se ha podido "
                                    "calcular): la estimación usa solo las variables estructuradas.")
             for n in NIVELES:
-                lo, hi = intervalo(log_pred[i:i + 1], grupos[i:i + 1], self.cuantiles, n)
+                cuantiles = self.cuantiles if con_texto[i] else self.cuantiles_tabular
+                lo, hi = intervalo(log_pred[i:i + 1], grupos[i:i + 1], cuantiles, n)
                 r[f"intervalo_{int(n * 100)}"] = (float(lo[0]), float(hi[0]))
             if explicar:
                 r["factores"] = self._factores(contribuciones[i], correccion[i], n_factores)

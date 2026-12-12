@@ -9,7 +9,9 @@ Decisiones:
 - Variable objetivo: log(precio). Las métricas se calculan en euros tras
   deshacer la transformación.
 - Partición 80/20 estratificada por provincia, con semilla fija; se guarda en
-  data/procesado/particion.csv para que sea reproducible y auditable.
+  data/procesado/particion.csv para que sea reproducible y auditable. El fichero
+  guarda un hash del identificador del anuncio (no el identificador del portal), y
+  cargar_particion() comprueba que coincide exactamente con los datos.
 - Quedan fuera las variables derivadas del precio (precio_m2, bajada_precio_eur),
   los identificadores y los textos libres.
 - Las variables que describen el ANUNCIO y no la vivienda (nº de fotos, longitud
@@ -21,6 +23,7 @@ Uso:
     python src/preprocesado.py      -> genera la partición y muestra un resumen
 """
 
+import hashlib
 import os
 
 import numpy as np
@@ -76,13 +79,42 @@ def cargar_datos(ruta=DATOS):
     return df
 
 
+def hash_id(ids):
+    """Hash corto (SHA-256, 16 caracteres) del identificador del anuncio, para no publicar el del portal."""
+    return pd.Series(ids).astype(str).map(lambda s: hashlib.sha256(s.encode("utf-8")).hexdigest()[:16]).values
+
+
 def generar_particion(df):
     entrenamiento, prueba = train_test_split(
         df["id_anuncio"], test_size=PROPORCION_TEST, random_state=SEMILLA, stratify=df["provincia"])
     particion = pd.concat([pd.DataFrame({"id_anuncio": entrenamiento, "conjunto": "entrenamiento"}),
                            pd.DataFrame({"id_anuncio": prueba, "conjunto": "prueba"})])
-    particion.to_csv(PARTICION, index=False, encoding="utf-8-sig")
+    particion.assign(id_hash=hash_id(particion["id_anuncio"]))[["id_hash", "conjunto"]].to_csv(
+        PARTICION, index=False, encoding="utf-8-sig")
     return particion
+
+
+def cargar_particion(df=None):
+    """Partición de referencia (id_anuncio, conjunto) en el orden de los datos.
+
+    Falla si la partición y los datos no coinciden exactamente (anuncios sin asignar
+    o asignaciones de anuncios que ya no están), en lugar de descartarlos en silencio.
+    Con datos nuevos hay que generar una partición nueva: python src/preprocesado.py --regenerar-particion
+    """
+    if df is None:
+        df = cargar_datos()
+    p = pd.read_csv(PARTICION, dtype=str)
+    if "id_hash" not in p:  # formato antiguo, con el identificador del portal
+        p = p.assign(id_hash=hash_id(p["id_anuncio"]))
+    datos = pd.DataFrame({"id_anuncio": df["id_anuncio"].astype(str).values, "id_hash": hash_id(df["id_anuncio"])})
+    salida = datos.merge(p[["id_hash", "conjunto"]], on="id_hash", how="left")
+    sin_asignar = int(salida["conjunto"].isna().sum())
+    sobrantes = int((~p["id_hash"].isin(datos["id_hash"])).sum())
+    if sin_asignar or sobrantes:
+        raise ValueError(f"La partición no coincide con los datos: {sin_asignar} anuncios sin asignar y "
+                         f"{sobrantes} asignaciones de anuncios que no están en los datos. Si los datos son "
+                         "nuevos, genera otra partición con python src/preprocesado.py --regenerar-particion")
+    return salida[["id_anuncio", "conjunto"]]
 
 
 def preparar(con_anuncio=False, regenerar_particion=False, grupos=()):
@@ -97,7 +129,7 @@ def preparar(con_anuncio=False, regenerar_particion=False, grupos=()):
     if regenerar_particion or not os.path.exists(PARTICION):
         particion = generar_particion(df)
     else:
-        particion = pd.read_csv(PARTICION, dtype={"id_anuncio": str})
+        particion = cargar_particion(df)
     df = df.merge(particion, on="id_anuncio", how="inner")
     df = variables_extra.anadir(df, grupos)
 
@@ -129,5 +161,5 @@ if __name__ == "__main__":
     print(f"Entrenamiento: {len(X_train):,} | prueba: {len(X_test):,} | variables: {X_train.shape[1]}")
     print("Ausentes en entrenamiento (%):",
           (X_train.isna().mean() * 100).round(1)[lambda s: s > 0].to_dict())
-    df = cargar_datos().merge(pd.read_csv(PARTICION, dtype={"id_anuncio": str}), on="id_anuncio")
+    df = cargar_datos().merge(cargar_particion(), on="id_anuncio")
     print((pd.crosstab(df["provincia"], df["conjunto"], normalize="columns") * 100).round(1))

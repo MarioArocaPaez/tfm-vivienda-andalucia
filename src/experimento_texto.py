@@ -40,7 +40,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from embeddings_texto import MODELOS, fichero  # noqa: E402
 from modelado import CV, RESULTADOS, construir, metricas, metricas_cv  # noqa: E402
 from modelo_final import MODELO_TABULAR, cargar_conjuntos, parametros  # noqa: E402
-from preprocesado import cargar_datos  # noqa: E402
+from preprocesado import cargar_datos, cargar_particion  # noqa: E402
 from redes_neuronales import ALPHAS_RIDGE, GRUPOS, INTERNA, cargar_embeddings  # noqa: E402
 
 warnings.filterwarnings("ignore", category=UserWarning)
@@ -54,7 +54,7 @@ def main():
     params = parametros()
 
     # Embeddings disponibles, en el mismo orden de filas que X_train / X_test
-    particion = pd.read_csv(os.path.join(os.path.dirname(RESULTADOS), "particion.csv"), dtype={"id_anuncio": str})
+    particion = cargar_particion()
     ids = cargar_datos().merge(particion, on="id_anuncio")
     id_tr = ids.loc[ids["conjunto"] == "entrenamiento", "id_anuncio"]
     id_te = ids.loc[ids["conjunto"] == "prueba", "id_anuncio"]

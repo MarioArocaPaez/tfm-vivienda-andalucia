@@ -42,7 +42,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from limpieza import a_bool  # noqa: E402
 from modelado import CV, RESULTADOS  # noqa: E402
 from modelo_final import grupo_vivienda  # noqa: E402
-from preprocesado import cargar_datos, preparar  # noqa: E402
+from preprocesado import cargar_datos, cargar_particion, preparar  # noqa: E402
 from redes_neuronales import GRUPOS, cargar_embeddings  # noqa: E402
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -232,7 +232,7 @@ def main():
     pd.set_option("display.width", 220)
     pd.set_option("display.max_columns", 30)
 
-    particion = pd.read_csv(os.path.join(os.path.dirname(RESULTADOS), "particion.csv"), dtype={"id_anuncio": str})
+    particion = cargar_particion()
     df = cargar_datos().merge(particion, on="id_anuncio")
     ctx_test = preparar(grupos=GRUPOS)[4]
     pred = pd.read_csv(os.path.join(RESULTADOS, "modelo_final", "predicciones_prueba.csv"), dtype={"id_anuncio": str})
