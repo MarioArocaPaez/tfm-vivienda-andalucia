@@ -1,30 +1,30 @@
 ﻿segmento,valor,viviendas,MdAPE_pct,MAPE_pct,sesgo_mediano_pct,dentro_20_pct
-grupo,Pisos y otros,807,15.1,20.5,-0.5,62.7
-grupo,Casas,561,19.0,25.0,0.2,52.0
-tipo_vivienda,estudio,18,8.8,10.8,-0.2,83.3
-tipo_vivienda,apartamento,102,13.2,20.1,-2.3,63.7
-tipo_vivienda,planta baja,34,14.3,25.0,-3.8,58.8
-tipo_vivienda,piso,557,15.3,20.3,-0.5,63.0
-tipo_vivienda,ático,50,15.7,22.3,5.6,66.0
-tipo_vivienda,casa,561,19.0,25.0,0.2,52.0
-tipo_vivienda,dúplex,30,19.3,21.1,-1.7,53.3
-tipo_vivienda,sin especificar,16,26.7,24.7,8.5,37.5
-provincia,Granada,125,13.5,18.5,-0.8,64.0
-provincia,Cádiz,242,14.9,19.7,-0.4,64.5
-provincia,Almería,131,15.3,21.8,-5.9,61.1
-provincia,Sevilla,118,16.7,24.2,-0.7,57.6
-provincia,Málaga,329,16.7,23.3,3.6,56.2
-provincia,Huelva,111,17.4,21.4,-1.8,59.5
-provincia,Córdoba,147,18.2,25.6,1.0,53.7
-provincia,Jaén,165,19.6,24.2,-3.7,50.9
-localizacion,Capital,335,15.7,22.3,-4.1,59.4
-localizacion,Resto de municipios,1033,16.4,22.4,0.6,58.0
-tamano_municipio,< 10.000 hab.,144,15.9,22.7,-4.2,60.4
-tamano_municipio,10.000–50.000,503,16.9,22.9,2.6,55.3
-tamano_municipio,50.000–200.000,457,15.6,20.9,-1.3,60.6
-tamano_municipio,> 200.000,264,15.8,23.6,-0.6,59.1
-tramo_precio,Q1: 25–132 mil €,274,22.9,31.5,13.6,45.6
-tramo_precio,Q2: 132–199 mil €,276,14.1,18.5,-0.0,66.7
-tramo_precio,Q3: 199–279 mil €,271,12.9,17.7,-1.3,71.2
-tramo_precio,Q4: 279–431 mil €,273,15.3,19.2,-1.1,61.9
-tramo_precio,Q5: 431–3.695 mil €,274,21.4,24.8,-14.3,46.4
+grupo,Pisos y otros,803,14.5,20.6,0.2,62.4
+grupo,Casas,559,19.9,26.1,0.3,50.3
+tipo_vivienda,estudio,18,5.5,9.9,4.3,83.3
+tipo_vivienda,ático,50,13.0,18.0,3.1,68.0
+tipo_vivienda,planta baja,34,13.5,26.3,-2.0,58.8
+tipo_vivienda,apartamento,102,13.8,19.7,-1.8,68.6
+tipo_vivienda,piso,553,15.2,20.7,-0.5,61.8
+tipo_vivienda,dúplex,30,19.0,21.6,-2.5,53.3
+tipo_vivienda,casa,559,19.9,26.1,0.3,50.3
+tipo_vivienda,sin especificar,16,27.6,28.4,13.6,25.0
+provincia,Granada,125,13.2,17.7,-1.4,64.8
+provincia,Almería,129,14.0,21.8,-2.6,60.5
+provincia,Cádiz,242,14.8,20.7,0.3,61.6
+provincia,Málaga,329,16.0,23.2,4.7,55.6
+provincia,Sevilla,117,16.1,23.7,0.6,59.0
+provincia,Huelva,109,17.6,21.4,-2.0,61.5
+provincia,Jaén,165,19.4,25.9,-5.1,51.5
+provincia,Córdoba,146,20.6,27.9,2.0,47.9
+localizacion,Capital,331,15.8,23.3,-3.5,58.6
+localizacion,Resto de municipios,1031,16.6,22.7,1.6,57.0
+tamano_municipio,< 10.000 hab.,144,16.3,22.1,-3.6,56.2
+tamano_municipio,10.000–50.000,501,17.2,23.4,3.4,56.9
+tamano_municipio,50.000–200.000,455,15.6,21.5,-1.9,60.0
+tamano_municipio,> 200.000,262,17.3,24.5,-0.5,54.6
+tramo_precio,Q1: 25–133 mil €,275,20.7,32.4,16.3,47.6
+tramo_precio,Q2: 133–199 mil €,270,14.5,18.6,-0.4,66.7
+tramo_precio,Q3: 199–280 mil €,279,12.8,18.8,-0.5,67.0
+tramo_precio,Q4: 280–434 mil €,265,14.2,19.3,-0.1,60.0
+tramo_precio,Q5: 434–3.695 mil €,273,21.5,24.9,-15.1,45.8

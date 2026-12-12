@@ -316,10 +316,10 @@ python src/experimento_duan.py   # segundos
 
 ### Experimento descartado: clústeres de viviendas como variable
 
-`src/experimento_clusters.py` agrupa las viviendas con k-medias (5, 10 y 20 clústeres, ajustados dentro de cada partición) y añade al LightGBM ampliado el número de clúster o las distancias a los centros. No mejora (R² logarítmico en validación cruzada 0,863 frente a 0,854–0,864): los árboles ya separan por sí mismos los grupos de viviendas.
+`src/experimento_clusters.py` agrupa las viviendas con k-medias y añade al LightGBM ampliado el número de clúster o las distancias a los centros. El número de clústeres se elige con el coeficiente de silueta (k = 2…20, dentro de cada partición), y como sensibilidad se prueban 5, 10 y 20. La silueta elige k = 2 en todas las particiones, pero con un coeficiente de solo 0,11: no hay grupos bien separados. No mejora con ninguna k (R² logarítmico en validación cruzada de 0,854–0,864 frente a 0,863 de referencia).
 
 ```bash
-python src/experimento_clusters.py   # ~2 min
+python src/experimento_clusters.py   # ~4 min
 ```
 
 ### Comprobaciones de validez
