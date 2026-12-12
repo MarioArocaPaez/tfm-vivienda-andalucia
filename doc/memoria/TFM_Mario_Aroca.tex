@@ -88,11 +88,11 @@ El mercado de la vivienda tiene una relevancia importante desde el punto de vist
 
 En los últimos años, la disponibilidad de grandes volúmenes de datos inmobiliarios ha permitido aplicar técnicas de ciencia de datos y aprendizaje automático para analizar este tipo de información y construir modelos de predicción de precios \cite{houseprice_survey2023}. Estos métodos permiten detectar relaciones entre variables que pueden resultar difíciles de observar mediante técnicas más tradicionales.
 
-El presente trabajo se centrará en el mercado inmobiliario residencial de Andalucía. El objetivo será estudiar qué variables están más relacionadas con el precio de oferta de una vivienda y analizar hasta qué punto es posible estimarlo mediante diferentes modelos de aprendizaje automático.
+El presente trabajo se ha centrado en el mercado inmobiliario residencial de Andalucía. Su objetivo ha sido estudiar qué variables están más relacionadas con el precio de oferta de una vivienda y analizar hasta qué punto es posible estimarlo mediante diferentes modelos de aprendizaje automático.
 
-La relevancia del trabajo no se limita únicamente a obtener una predicción precisa. También se pretende analizar el comportamiento de los modelos y entender qué factores influyen en sus resultados. Por este motivo, se incorporarán técnicas de interpretabilidad que permitan estudiar el peso de las distintas variables en las predicciones realizadas.
+La relevancia del trabajo no se limita a obtener una predicción precisa. También se ha querido analizar el comportamiento de los modelos y entender qué variables influyen en sus resultados, por lo que se han incorporado técnicas de interpretabilidad que permiten estudiar el peso de cada variable en las predicciones, y se ha cuantificado la incertidumbre de cada estimación.
 
-De esta forma, el trabajo busca combinar una parte predictiva con una parte de análisis e interpretación, siguiendo un proceso completo de ciencia de datos desde la preparación inicial de la información hasta la evaluación de los modelos y la obtención de conclusiones.
+De esta forma, el trabajo combina una parte predictiva con una parte de análisis e interpretación, siguiendo un proceso completo de ciencia de datos, desde la construcción del conjunto de datos hasta la evaluación de los modelos, la comprobación de la validez de sus resultados y la obtención de conclusiones.
 
 \section{Motivación}
 
@@ -112,7 +112,7 @@ El objetivo principal de este trabajo es desarrollar y evaluar modelos de aprend
 
 \subsection{Objetivos parciales}
 
-Para alcanzar el objetivo principal se plantean los siguientes objetivos parciales:
+Para alcanzar el objetivo principal se plantearon los siguientes objetivos parciales, cuyo grado de cumplimiento se analiza en las conclusiones:
 
 \begin{itemize}
 \item Obtener y preparar un conjunto de datos de viviendas residenciales en Andalucía adecuado para la estimación del precio de oferta, evaluando su cobertura territorial, calidad y representatividad.
@@ -129,12 +129,12 @@ Para alcanzar el objetivo principal se plantean los siguientes objetivos parcial
 
 \subsection{Hipótesis de trabajo}
 
-Se plantea como hipótesis principal que los modelos de aprendizaje automático capaces de representar relaciones no lineales, especialmente los métodos basados en conjuntos de árboles y Gradient Boosting, obtendrán un rendimiento predictivo superior al modelo de regresión lineal utilizado como referencia en la estimación del precio de oferta. Asimismo, se espera que la incorporación de características propias de la vivienda junto con variables relacionadas con su localización y entorno contribuya a mejorar la capacidad predictiva. Mediante SHAP se analizará además si las variables con mayor influencia sobre las estimaciones son coherentes con los factores identificados en la literatura revisada.
+Se planteó como hipótesis principal que los modelos de aprendizaje automático capaces de representar relaciones no lineales, especialmente los métodos basados en conjuntos de árboles y Gradient Boosting, obtendrían un rendimiento predictivo superior al de la regresión lineal utilizada como referencia en la estimación del precio de oferta. Asimismo, se esperaba que combinar las características propias de la vivienda con variables relacionadas con su localización y su entorno mejorara la capacidad predictiva. Por último, se planteó comprobar mediante SHAP si las variables con mayor influencia en las estimaciones eran coherentes con los factores identificados en la literatura revisada. El contraste de esta hipótesis se presenta en la Sección~\ref{subsec:hipotesis}.
 
 \section{Impacto en sostenibilidad, ético-social y de diversidad}
 \label{s:etic}
 
-El desarrollo de este trabajo requiere prestar atención a distintos aspectos relacionados con el uso responsable de los datos y con las posibles limitaciones derivadas de las fuentes utilizadas.
+El desarrollo de este trabajo ha requerido prestar atención al uso responsable de los datos y a las limitaciones derivadas de las fuentes utilizadas.
 
 Desde el punto de vista ético, el trabajo no ha necesitado datos personales. De los anuncios solo se guardaron las características de la vivienda, su ubicación y su texto, sin nombres, teléfonos ni correos de los anunciantes. Los anuncios se han utilizado con fines exclusivamente académicos y el conjunto de datos no se distribuye. Los productos públicos del trabajo muestran resultados del modelo y no reproducen los anuncios: el mapa interactivo no incluye títulos, descripciones ni enlaces y desplaza cada vivienda dentro de una cuadrícula de aproximadamente un kilómetro. Aun así, estas medidas reducen pero no eliminan la posibilidad de reconocer una vivienda muy singular combinando su precio, su zona aproximada y sus características, por lo que el mapa se presenta como una visualización con ubicaciones aproximadas y no como datos anónimos en sentido estricto.
 
@@ -149,49 +149,35 @@ En relación con los Objetivos de Desarrollo Sostenible, el trabajo se relaciona
 
 \section{Enfoque y método seguido}
 
-El trabajo seguirá un enfoque cuantitativo y aplicado, basado en el análisis de datos y en la comparación de distintos modelos de aprendizaje automático para un problema de regresión.
+El trabajo ha seguido un enfoque cuantitativo y aplicado, basado en el análisis de datos y en la comparación de distintos modelos de aprendizaje automático para un problema de regresión.
 
-Tomando como referencia las estrategias de investigación propuestas por Oates \cite{oates2006} para proyectos en el ámbito de los sistemas de información y la informática, el trabajo se aproximará principalmente a una estrategia experimental. El objetivo será evaluar de forma sistemática el comportamiento de distintos modelos predictivos utilizando los mismos conjuntos de datos y métricas de evaluación, con el fin de comparar sus resultados y analizar en qué medida permiten estimar el precio de oferta de una vivienda.
+Tomando como referencia las estrategias de investigación propuestas por Oates \cite{oates2006} para proyectos en el ámbito de los sistemas de información y la informática, el trabajo responde principalmente a una estrategia experimental: se ha evaluado de forma sistemática el comportamiento de distintos modelos predictivos con los mismos datos, las mismas particiones y las mismas métricas, para comparar sus resultados y analizar en qué medida permiten estimar el precio de oferta de una vivienda. Se consideraron también otras estrategias habituales, como el estudio de caso o el diseño y creación de un artefacto, pero no se ajustaban tanto al objetivo principal, ya que no se pretendía analizar en profundidad una única organización ni desarrollar una aplicación como producto principal.
 
-Como alternativas se han considerado otras estrategias de investigación habituales en el ámbito de los sistemas de información, como el estudio de caso o el diseño y creación de un artefacto. Sin embargo, estas opciones no se ajustan tanto al objetivo principal del trabajo, ya que no se pretende analizar en profundidad una única organización o contexto específico ni desarrollar una aplicación como producto principal. Por este motivo, se considera más adecuada una estrategia experimental, centrada en comparar de forma controlada distintos modelos predictivos y analizar su comportamiento sobre un mismo problema y conjunto de datos.
+La investigación se ha basado en datos cuantitativos. La información principal procede de anuncios de venta de Fotocasa, obtenidos mediante \textit{web scraping}, y se ha enriquecido con fuentes oficiales: el Ministerio de Vivienda y Agenda Urbana (MIVAU) \cite{mivau_transacciones}, el INE y la línea de costa de Natural Earth. El texto de los anuncios, que inicialmente no estaba previsto como fuente, se incorporó durante el trabajo, primero mediante indicadores extraídos con expresiones regulares y después mediante un modelo de lenguaje.
 
-La investigación se basará principalmente en datos cuantitativos. La información procederá de anuncios inmobiliarios correspondientes al mercado residencial de Andalucía, principalmente de Fotocasa, y se estudiará su posible enriquecimiento mediante información procedente de fuentes oficiales, especialmente del Ministerio de Vivienda y Agenda Urbana (MIVAU) \cite{mivau_transacciones}. También podrán incorporarse otras fuentes oficiales cuando aporten variables relevantes para el análisis.
+Como referencia inicial de rendimiento se utilizó una regresión lineal. A partir de la revisión del estado del arte, la comparación se centró en Random Forest y en los algoritmos de Gradient Boosting XGBoost \cite{chen2016xgboost}, LightGBM \cite{ke2017lightgbm} y CatBoost \cite{prokhorenkova2018catboost}. También se evaluó una red neuronal tipo MLP como modelo complementario y como forma de aprovechar el texto de los anuncios. Los modelos se evaluaron con el MAE, el RMSE y el coeficiente de determinación $R^2$, a los que se añadieron métricas relativas como el error porcentual mediano, siempre con el mismo procedimiento de validación cruzada sobre el conjunto de entrenamiento y con un conjunto de prueba reservado desde el principio. Los hiperparámetros se ajustaron con Optuna \cite{akiba2019optuna} utilizando solo los datos de entrenamiento, y la interpretación de los modelos se apoyó en SHAP \cite{lundberg2017shap}. Durante el desarrollo se añadieron dos elementos que no figuraban en la planificación inicial: intervalos de predicción conformales, para acompañar cada estimación de su incertidumbre, y un conjunto de comprobaciones de la validez de los resultados.
 
-La estrategia elegida consiste en desarrollar un proceso completo de ciencia de datos, desde la obtención y preparación de la información hasta la evaluación e interpretación de los modelos. Este enfoque permite estudiar el problema desde varias perspectivas: calidad de los datos, comportamiento de las variables, capacidad predictiva de los modelos e interpretación de los resultados.
-
-Se definirá un modelo de regresión lineal que actúe como referencia inicial de rendimiento. A partir de la revisión del estado del arte, se ha decidido centrar la comparación en Random Forest y en los algoritmos de Gradient Boosting XGBoost \cite{chen2016xgboost}, LightGBM \cite{ke2017lightgbm} y CatBoost \cite{prokhorenkova2018catboost}. Además, se valorará la utilización de una red neuronal tipo MLP como modelo complementario cuando las características y el volumen del conjunto de datos lo permitan.
-
-Los modelos se evaluarán principalmente mediante RMSE (Root Mean Squared Error), MAE (Mean Absolute Error) y el coeficiente de determinación $R^2$. Estas métricas permitirán analizar el rendimiento desde perspectivas complementarias y se aplicarán bajo un mismo procedimiento de evaluación para facilitar la comparación entre los modelos. Cuando sea necesario, se realizará además un ajuste de hiperparámetros mediante Optuna \cite{akiba2019optuna}, utilizando únicamente los datos de entrenamiento y validación durante este proceso. Finalmente, se aplicarán técnicas de interpretabilidad, principalmente SHAP \cite{lundberg2017shap}, para analizar qué variables presentan una mayor influencia en las predicciones obtenidas.
-
-El desarrollo se realizará principalmente mediante Python, utilizando Jupyter Notebook y Visual Studio Code como entornos de trabajo. Se emplearán librerías de análisis, visualización y aprendizaje automático adecuadas para cada fase del proyecto. La selección concreta de algunas herramientas podrá ajustarse en función de las características del conjunto de datos y de las necesidades que aparezcan durante la implementación.
-
-Si el tiempo disponible y los resultados obtenidos lo permiten, se estudiará también la posibilidad de desarrollar una herramienta sencilla de visualización o un dashboard interactivo que facilite la exploración e interpretación de los resultados. Para ello se podrán emplear herramientas como Streamlit y Plotly. Esta parte tendrá carácter complementario y no constituye el objetivo principal del trabajo.
+El desarrollo se realizó en Python, con Jupyter Notebook y Visual Studio Code como entornos de trabajo. La herramienta de visualización, que se planteó como complementaria y supeditada al tiempo disponible, se desarrolló finalmente como un panel de resultados y un mapa interactivo en páginas web estáticas publicadas con GitHub Pages, en lugar de con Streamlit, ya que así no necesitan ningún servidor para funcionar.
 
 \section{Planificación del trabajo}
 
-La planificación del trabajo se ha organizado tomando como referencia las distintas entregas establecidas en la asignatura. El objetivo es distribuir las tareas de forma progresiva, de manera que cada fase sirva como base para la siguiente.
+La planificación del trabajo se organizó tomando como referencia las entregas establecidas en la asignatura, distribuyendo las tareas de forma progresiva para que cada fase sirviera de base a la siguiente.
 
 La primera fase correspondió a la definición y planificación del TFM, con fecha de entrega el 4 de octubre de 2026. Durante esta etapa se concretaron el tema, la motivación, los objetivos, la hipótesis, la metodología inicial, los aspectos éticos y la planificación general del proyecto.
 
-La segunda fase se ha centrado en la elaboración del estado del arte, cuya entrega está prevista para el 25 de octubre de 2026. Durante esta etapa se ha realizado una revisión bibliográfica sobre la predicción de precios de vivienda, el uso de técnicas de aprendizaje automático en el ámbito inmobiliario, las fuentes de datos utilizadas y los métodos de interpretabilidad aplicables al problema. Esta revisión ha permitido además concretar los modelos, métricas y procedimientos de evaluación que se utilizarán en las siguientes fases del trabajo.
+La segunda fase se centró en la elaboración del estado del arte, entregado el 25 de octubre de 2026. Durante esta etapa se realizó una revisión bibliográfica sobre la predicción de precios de vivienda, el uso de técnicas de aprendizaje automático en el ámbito inmobiliario, las fuentes de datos utilizadas y los métodos de interpretabilidad aplicables al problema, que permitió concretar los modelos, las métricas y los procedimientos de evaluación de las fases siguientes.
 
-La tercera fase corresponderá al diseño e implementación del trabajo y finalizará el 15 de diciembre de 2026. Esta será la etapa principal de desarrollo e incluirá la obtención y preparación de los datos, el análisis exploratorio, el tratamiento de valores ausentes y atípicos, la transformación de variables, el entrenamiento de modelos, el ajuste de hiperparámetros y la evaluación de resultados.
+La tercera fase correspondió al diseño e implementación del trabajo, con entrega el 15 de diciembre de 2026. Fue la etapa principal de desarrollo e incluyó la obtención y preparación de los datos, el análisis exploratorio, el entrenamiento y ajuste de los modelos, su evaluación e interpretación y las comprobaciones de validez.
 
-A continuación, se realizará la redacción y revisión de la memoria. Se prevé una entrega preliminar el 20 de diciembre de 2026 y una entrega final el 27 de diciembre de 2026. Durante esta fase se integrarán los resultados obtenidos, se revisarán las conclusiones y se incorporarán las correcciones necesarias.
+A continuación, se completan la redacción y revisión de la memoria, con una entrega preliminar el 20 de diciembre de 2026 y una entrega final el 27 de diciembre de 2026.
 
-La presentación audiovisual del trabajo se entregará el 5 de enero de 2027 y la documentación destinada al tribunal el 8 de enero de 2027. Finalmente, la defensa pública del TFM está prevista para el 29 de enero de 2027.
+La presentación audiovisual del trabajo se entregará el 5 de enero de 2027 y la documentación destinada al tribunal el 8 de enero de 2027, y la defensa pública del TFM está prevista para el 29 de enero de 2027.
 
-La planificación podrá ajustarse en función de las dificultades que aparezcan durante el desarrollo, especialmente en lo relacionado con la obtención y calidad de los datos, el tiempo de entrenamiento de los modelos o la necesidad de realizar cambios en la metodología.
+Las fases tienen una dependencia principalmente secuencial. La definición del proyecto sirvió de base para el estado del arte, que permitió concretar las decisiones metodológicas antes de la implementación, y la preparación y el análisis de los datos se completaron antes del entrenamiento y la evaluación de los modelos. La redacción de la memoria se ha desarrollado en paralelo a lo largo de todo el trabajo.
 
-Las distintas fases presentan una dependencia principalmente secuencial. La definición inicial del proyecto ha servido de base para el estado del arte, que ha permitido concretar las principales decisiones metodológicas antes de la fase de implementación. A su vez, la preparación y análisis de los datos deberán completarse antes del entrenamiento y evaluación de los modelos, mientras que la redacción de la memoria se irá desarrollando de forma paralela y se completará una vez obtenidos los resultados finales.
+\subsection{Recursos utilizados}
 
-\subsection{Recursos necesarios}
-
-Para el desarrollo del proyecto se utilizará principalmente un equipo personal con capacidad suficiente para realizar el tratamiento de los datos y el entrenamiento de los modelos planteados. El trabajo se desarrollará principalmente en Python, utilizando Jupyter Notebook y Visual Studio Code como entornos de trabajo.
-
-Se emplearán librerías de análisis, visualización y aprendizaje automático adecuadas para cada fase del proyecto. Además, se utilizará Overleaf para la elaboración de la memoria en \LaTeX{} y Git para el control de versiones del código y de los principales recursos desarrollados.
-
-Los datos procederán principalmente de Fotocasa y de fuentes oficiales como el Ministerio de Vivienda y Agenda Urbana. En caso de que algún modelo requiera una capacidad de cómputo superior a la disponible localmente, se valorará el uso puntual de recursos de computación en la nube.
+Todo el trabajo se ha realizado en un equipo personal, sin necesidad de recurrir a recursos de computación en la nube: el proceso más costoso, el cálculo de los \textit{embeddings} del texto con los modelos de lenguaje más grandes, se pudo ejecutar en CPU en menos de hora y media. El desarrollo se hizo en Python, con Jupyter Notebook y Visual Studio Code, la memoria se elaboró en \LaTeX{} y el código se gestionó con Git y GitHub. Las herramientas y versiones utilizadas se detallan en el Anexo~\ref{anx:herramientas}.
 
 \subsection{Cronograma de trabajo}
 
@@ -249,15 +235,19 @@ El cronograma de la Figura \ref{fig:cronograma} resume la planificación tempora
 \label{fig:cronograma}
 \end{figure}
 
+\subsection{Desarrollo real frente a la planificación}\label{subsec:seguimiento}
+
+Las entregas se han cumplido en las fechas previstas, pero el reparto del tiempo dentro de la fase de implementación fue distinto del planificado. La obtención de los datos, prevista para dos semanas, se prolongó hasta noviembre por los problemas de la extracción descritos en la Sección~\ref{sec:obtencion}. Para compensarlo, el análisis exploratorio y el preprocesamiento se solaparon con la extracción, ya que se desarrollaron y probaron sobre los primeros datos disponibles.
+
+El contenido del trabajo también evolucionó respecto al plan inicial. Tras la primera comparación de modelos, el análisis de errores mostró que la principal limitación era la regresión hacia la media en los extremos de precio, y se añadió una etapa de ampliación con nuevas variables geográficas, de renta y de texto que no estaba prevista. De esa etapa surgió la corrección mediante un modelo de lenguaje, que acabó formando parte del modelo final. Se incorporaron además los intervalos de predicción conformales, varias alternativas que resultaron negativas y, al final del desarrollo, un conjunto de comprobaciones de validez: una referencia por comparables, una validación espacial, una prueba de fuga a través del texto y el análisis del sesgo de selección. Estas ampliaciones respondieron a lo que iban mostrando los resultados, y han hecho el trabajo más completo que el planteamiento inicial, a costa de reducir el margen previsto para la redacción.
+
 \subsection{Riesgos y medidas de mitigación}
 
-Durante el desarrollo del proyecto pueden aparecer distintos riesgos que afecten a la planificación prevista. Uno de los principales riesgos está relacionado con la disponibilidad y calidad de los datos. Es posible encontrar valores ausentes, registros duplicados, variables poco fiables o una representación desigual entre distintas zonas geográficas. Para reducir este riesgo, se realizará una revisión inicial de calidad de los datos y, cuando sea necesario, se valorará el uso de fuentes alternativas o la eliminación de variables que no ofrezcan suficiente fiabilidad.
+En la planificación se identificaron cuatro riesgos principales. El primero, relacionado con la calidad de los datos, se materializó en parte: aparecieron valores ausentes, duplicados, valores poco plausibles y una representación desigual de las zonas. Se mitigó con una limpieza basada en reglas explícitas y documentadas, con el tratamiento nativo de los ausentes por parte de los modelos de árboles y con el análisis de la representatividad de la muestra.
 
-Otro posible riesgo es que la obtención de los datos requiera más tiempo del previsto o que alguna de las fuentes seleccionadas no pueda utilizarse finalmente. Como medida de mitigación, se priorizará el uso de fuentes estables y se mantendrán alternativas que permitan continuar el trabajo sin depender de una única fuente de información.
+El segundo riesgo, que la obtención de los datos llevara más tiempo del previsto, fue el que más afectó al trabajo. La pérdida de anuncios entre las dos fases de la extracción obligó a desarrollar un segundo programa para reforzar las capitales, y esta fase se prolongó varias semanas más de lo planificado.
 
-También puede producirse un aumento del tiempo de entrenamiento de algunos modelos, especialmente durante el ajuste de hiperparámetros. En este caso, se limitará el espacio de búsqueda, se priorizarán los modelos más relevantes y se adaptará la complejidad de los experimentos a los recursos computacionales disponibles.
-
-Por último, existe el riesgo de que alguna de las técnicas inicialmente planteadas no proporcione resultados satisfactorios. La metodología se ha planteado de forma flexible para permitir sustituir o descartar modelos cuando los resultados obtenidos o la revisión del estado del arte indiquen que existen alternativas más adecuadas.
+El tercero, el tiempo de entrenamiento, no llegó a ser un problema: con un presupuesto fijo de pruebas de Optuna, el ajuste de cada modelo tardó minutos. El cuarto, que alguna técnica no diera buenos resultados, sí se produjo, por ejemplo con la red neuronal o con los modelos por tramos de precio, y la flexibilidad de la metodología permitió descartarlas y documentarlas como resultados negativos.
 
 \section{Declaración sobre el uso de inteligencia artificial generativa}
 
@@ -382,7 +372,7 @@ Entre sus ventajas se encuentran la velocidad de entrenamiento, el menor consumo
 
 En el ámbito de la predicción inmobiliaria, Mora-Garcia et al. \cite{moragarcia2022housing} incluyen LightGBM entre los modelos evaluados sobre datos del mercado de Alicante. Su utilización permite comparar su rendimiento con otros métodos basados en árboles y estudiar si sus características de eficiencia se traducen también en una buena capacidad predictiva sobre datos inmobiliarios.
 
-Por estas razones, LightGBM se incluye entre los algoritmos que se evaluarán en este trabajo junto con XGBoost y otros modelos de aprendizaje automático.
+Por estas razones, LightGBM se incluyó entre los algoritmos evaluados en este trabajo, junto con XGBoost y otros modelos de aprendizaje automático.
 
 \subsubsection{CatBoost}
 
@@ -392,7 +382,7 @@ Una de sus principales características es que puede tratar variables categóric
 
 CatBoost incorpora además una estrategia denominada \textit{ordered boosting} y procedimientos específicos para transformar las variables categóricas durante el entrenamiento. Estas técnicas fueron diseñadas para reducir el sesgo asociado al uso de información de la variable objetivo durante la codificación de categorías y limitar el denominado \textit{prediction shift} \cite{prokhorenkova2018catboost}.
 
-Estas características hacen que CatBoost resulte especialmente interesante para el presente trabajo, ya que parte de la información disponible en los anuncios inmobiliarios tendrá previsiblemente una naturaleza categórica. Su inclusión permitirá comparar si el tratamiento nativo de este tipo de variables aporta ventajas frente a otros algoritmos como XGBoost o LightGBM.
+Estas características hacen que CatBoost resulte especialmente interesante para el presente trabajo, ya que parte de la información de los anuncios inmobiliarios, como el tipo de vivienda, su estado o la provincia, es categórica. Su inclusión permitió comparar si el tratamiento nativo de este tipo de variables aporta ventajas frente a otros algoritmos como XGBoost o LightGBM.
 
 \subsection{Redes neuronales}
 
@@ -404,7 +394,7 @@ La principal ventaja de las redes neuronales es su capacidad para aproximar rela
 
 En el ámbito de la predicción inmobiliaria, las redes neuronales han sido utilizadas como alternativa a los modelos estadísticos y a los métodos basados en árboles. La revisión de Geerts et al. \cite{houseprice_survey2023} recoge diferentes trabajos en los que se utilizan redes neuronales para estimar precios de vivienda, lo que permite considerar este enfoque como una alternativa adicional dentro de la comparación de modelos.
 
-En este trabajo se valorará la utilización de una red neuronal tipo MLP como modelo complementario. Su inclusión permitirá comparar un enfoque basado en redes neuronales con los modelos de árboles considerados anteriormente y analizar si aporta mejoras en la estimación del precio de oferta de las viviendas.
+En este trabajo se evaluó una red neuronal tipo MLP como modelo complementario, para comparar un enfoque basado en redes neuronales con los modelos de árboles y analizar si aporta mejoras en la estimación del precio de oferta.
 
 \section{Preparación de los datos e ingeniería de características}
 
@@ -420,11 +410,11 @@ Las variables categóricas también requieren un tratamiento adecuado antes de u
 
 En las variables numéricas puede ser necesario aplicar procesos de escalado o normalización para situarlas en rangos comparables. Este tratamiento resulta especialmente relevante para modelos sensibles a la magnitud de las variables, como las redes neuronales o los métodos basados en distancias. En cambio, los algoritmos basados en árboles suelen verse menos afectados por diferencias de escala entre las variables.
 
-La selección de variables permite reducir características redundantes o poco informativas antes del entrenamiento. Una primera aproximación puede realizarse mediante el análisis de correlaciones entre variables numéricas, identificando aquellas que presentan relaciones muy elevadas entre sí y que podrían aportar información redundante. También pueden utilizarse medidas de importancia obtenidas a partir de determinados modelos o procedimientos de selección de características. En cualquier caso, la selección deberá realizarse utilizando únicamente información disponible durante el entrenamiento para evitar fugas de información.
+La selección de variables permite reducir características redundantes o poco informativas antes del entrenamiento. Una primera aproximación puede realizarse mediante el análisis de correlaciones entre variables numéricas, identificando aquellas que presentan relaciones muy elevadas entre sí y que podrían aportar información redundante. También pueden utilizarse medidas de importancia obtenidas a partir de determinados modelos o procedimientos de selección de características. En cualquier caso, la selección debe realizarse utilizando únicamente información disponible durante el entrenamiento para evitar fugas de información.
 
-La ingeniería de características permite además crear nuevas variables a partir de la información disponible. En el contexto inmobiliario, pueden resultar útiles variables derivadas relacionadas con la antigüedad de la vivienda, agrupaciones territoriales, características obtenidas a partir de otras variables del inmueble o medidas relacionadas con la proximidad a determinados servicios. La utilidad de estas variables deberá evaluarse evitando incorporar información derivada directa o indirectamente de la variable objetivo, ya que esto podría producir fugas de información y generar estimaciones artificialmente optimistas del rendimiento de los modelos.
+La ingeniería de características permite además crear nuevas variables a partir de la información disponible. En el contexto inmobiliario, pueden resultar útiles variables derivadas relacionadas con la antigüedad de la vivienda, agrupaciones territoriales, características obtenidas a partir de otras variables del inmueble o medidas relacionadas con la proximidad a determinados servicios. La utilidad de estas variables debe evaluarse evitando incorporar información derivada directa o indirectamente de la variable objetivo, ya que esto podría producir fugas de información y generar estimaciones artificialmente optimistas del rendimiento de los modelos.
 
-La selección definitiva de las técnicas de preprocesamiento e ingeniería de características dependerá de la estructura y calidad del conjunto de datos obtenido y del modelo que se vaya a entrenar. Por este motivo, se analizarán las distintas alternativas durante la fase de preparación de los datos y se documentarán las decisiones adoptadas para garantizar que la comparación posterior entre modelos se realice bajo condiciones adecuadas.
+La elección de las técnicas de preprocesamiento e ingeniería de características depende de la estructura y la calidad del conjunto de datos y del modelo que se entrene. En este trabajo, las decisiones adoptadas se describen en el Capítulo~\ref{cap:metodos}.
 
 \section{Evaluación de los modelos predictivos}
 
@@ -438,7 +428,7 @@ También puede utilizarse el coeficiente de determinación $R^2$, que permite an
 
 La utilización conjunta de estas métricas permite obtener una visión más completa del comportamiento de los modelos. Un modelo puede presentar un buen error medio y, al mismo tiempo, cometer errores elevados en determinados casos, por lo que resulta conveniente analizar más de una medida antes de seleccionar la alternativa con mejor rendimiento.
 
-En el presente trabajo se utilizarán principalmente MAE, RMSE y $R^2$ para comparar los distintos modelos entrenados. La evaluación se realizará sobre los mismos conjuntos de datos y siguiendo un procedimiento común, con el objetivo de que las diferencias observadas puedan atribuirse al comportamiento de los modelos y no a cambios en las condiciones de evaluación.
+En el presente trabajo se utilizaron principalmente MAE, RMSE y $R^2$ para comparar los modelos, complementados con métricas relativas. La evaluación se realizó sobre los mismos conjuntos de datos y siguiendo un procedimiento común, con el objetivo de que las diferencias observadas puedan atribuirse al comportamiento de los modelos y no a cambios en las condiciones de evaluación.
 
 \subsection{Estrategias de validación}
 
@@ -468,7 +458,7 @@ Otra estrategia para reducir el coste de la optimización consiste en la poda o 
 
 En este trabajo se plantea utilizar Optuna \cite{akiba2019optuna} como herramienta de optimización de hiperparámetros. Este framework permite definir espacios de búsqueda, utilizar estrategias de muestreo que aprovechan la información obtenida en experimentos anteriores e incorporar mecanismos de poda para detener de forma anticipada configuraciones poco prometedoras. Estas características permiten realizar una búsqueda más eficiente que una exploración exhaustiva de todas las combinaciones posibles.
 
-La optimización se aplicará únicamente cuando resulte necesaria y se realizará utilizando los datos de entrenamiento y validación, evitando utilizar el conjunto de prueba durante este proceso. De esta forma, el conjunto de prueba podrá reservarse para realizar una evaluación final del rendimiento de los modelos seleccionados.
+En este trabajo, la optimización se realizó utilizando solo los datos de entrenamiento mediante validación cruzada, sin utilizar el conjunto de prueba, que se reservó para evaluar el rendimiento de los modelos ya seleccionados.
 
 \section{Interpretabilidad de los modelos}
 
@@ -484,7 +474,7 @@ Los valores SHAP pueden utilizarse tanto para realizar interpretaciones globales
 
 A pesar de su utilidad, los valores SHAP deben interpretarse con cautela. Estas explicaciones describen cómo utiliza el modelo las variables para construir sus predicciones, pero no permiten establecer relaciones causales entre una característica y el precio de la vivienda. Además, cuando existen variables fuertemente relacionadas entre sí, la distribución de la importancia entre ellas puede dificultar la interpretación individual de sus contribuciones.
 
-En el presente trabajo se utilizará SHAP para complementar la evaluación predictiva de los modelos seleccionados. El objetivo será identificar las variables que presentan una mayor influencia en las estimaciones de precio y analizar si estos resultados son coherentes con las relaciones observadas durante el análisis exploratorio y con lo descrito en la literatura revisada.
+En el presente trabajo se utilizó SHAP para complementar la evaluación predictiva de los modelos seleccionados, con el objetivo de identificar las variables que presentan una mayor influencia en las estimaciones de precio y analizar si estos resultados son coherentes con las relaciones observadas durante el análisis exploratorio y con lo descrito en la literatura revisada.
 
 \section{Antecedentes en el mercado inmobiliario español y andaluz}
 
@@ -506,7 +496,7 @@ La revisión realizada muestra que los modelos de aprendizaje automático basado
 
 A pesar de estos antecedentes, los trabajos desarrollados específicamente en Andalucía presentan un alcance territorial y metodológico limitado. Algunos estudios se centran en una única ciudad y otros analizan únicamente un conjunto reducido de municipios, por lo que sigue existiendo margen para estudiar de forma más amplia la heterogeneidad del mercado residencial andaluz y comparar distintos enfoques bajo un procedimiento común de preparación, validación y evaluación.
 
-La contribución del presente TFM se sitúa en este contexto. El objetivo no es proponer un nuevo algoritmo, sino realizar una comparación sistemática de diferentes modelos para estimar el precio de oferta de viviendas en Andalucía, combinando el análisis del rendimiento predictivo con la interpretación de las variables que influyen en las estimaciones. Asimismo, se prestará especial atención a las diferencias territoriales y a las limitaciones derivadas de la cobertura y representatividad de los datos disponibles.
+La contribución del presente TFM se sitúa en este contexto. El objetivo no es proponer un nuevo algoritmo, sino realizar una comparación sistemática de diferentes modelos para estimar el precio de oferta de viviendas en Andalucía, combinando el análisis del rendimiento predictivo con la interpretación de las variables que influyen en las estimaciones. Asimismo, se prestó especial atención a las diferencias territoriales y a las limitaciones derivadas de la cobertura y representatividad de los datos disponibles.
 
 La Tabla~\ref{tab:literatura_inmobiliaria}, en el Anexo~\ref{anx:literatura}, resume los trabajos más relacionados con el enfoque de este TFM y permite comparar sus principales características, los modelos utilizados y los resultados obtenidos.
 
