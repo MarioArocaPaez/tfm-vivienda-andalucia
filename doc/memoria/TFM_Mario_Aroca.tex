@@ -51,24 +51,20 @@
 % Resumen en el idioma
 
 \abstractidioma{
-Este Trabajo Final de Máster tiene como objetivo analizar el mercado inmobiliario residencial en Andalucía mediante técnicas de ciencia de datos y aprendizaje automático. El trabajo se centrará en la construcción de modelos capaces de estimar el precio de oferta de una vivienda a partir de sus características y de información relacionada con su localización y entorno.
+Este Trabajo Final de Máster desarrolla un modelo de aprendizaje automático para estimar el precio de oferta de la vivienda en Andalucía y analiza qué factores lo determinan. Para ello se construyó un conjunto de datos propio con 6.763 anuncios de venta de Fotocasa de las ocho provincias, enriquecidos con información oficial del Ministerio de Vivienda y Agenda Urbana y del INE y con la distancia de cada vivienda a la costa y a la capital.
 
-Para ello, se llevará a cabo un proceso completo de análisis de datos que incluirá la obtención y preparación de la información, el análisis exploratorio, el tratamiento de valores ausentes y atípicos, la transformación de variables y la construcción de distintos modelos predictivos. Se plantea comparar varios enfoques de aprendizaje automático con un modelo base, utilizando métricas de evaluación adecuadas para determinar su rendimiento.
+Se compararon una regresión lineal, Random Forest, XGBoost, LightGBM y CatBoost bajo un mismo procedimiento de validación cruzada. Los modelos de \textit{gradient boosting} superaron con claridad a la regresión lineal, y la mayor mejora procedió de la incorporación de nuevas variables y de la información del texto de los anuncios, que se aprovechó mediante un modelo de lenguaje. El modelo final, basado en LightGBM, obtiene en un conjunto de prueba independiente un error porcentual mediano del 15,1\,\% y un $R^2$ de 0,870 en escala logarítmica, y acompaña cada predicción de un intervalo de predicción conformal bien calibrado.
 
-Además de buscar una buena capacidad predictiva, el trabajo prestará especial atención a la interpretabilidad de los modelos. Para ello se utilizarán técnicas como SHAP, con el objetivo de identificar qué variables tienen una mayor influencia en la estimación del precio.
-
-El proyecto también tendrá en cuenta las limitaciones de los datos, los posibles sesgos derivados de las fuentes utilizadas y los aspectos éticos relacionados con su obtención y tratamiento.
+El análisis con valores SHAP muestra que el precio depende sobre todo del tamaño de la vivienda, de su ubicación y del nivel de precios de su entorno, con diferencias entre la costa y el interior. El principal límite del modelo está en las viviendas atípicas para su zona, cuyo precio depende de información que el anuncio no recoge.
 }
 
 % Resumen en inglés.
 \abstractenglish{
-This Master's Thesis aims to analyse the residential real estate market in Andalusia using data science and machine learning techniques. The project will focus on building models capable of estimating the asking price of a property based on its characteristics and on information related to its location and surrounding area.
+This Master's Thesis develops a machine learning model to estimate the asking price of housing in Andalusia and analyses the factors that determine it. A dataset of 6,763 sale listings from Fotocasa covering the eight provinces was built and enriched with official data from the Spanish Ministry of Housing and the National Statistics Institute, together with the distance of each property to the coast and to the provincial capital.
 
-To achieve this, a complete data analysis process will be carried out, including data collection and preparation, exploratory data analysis, treatment of missing values and outliers, variable transformation and the development of different predictive models. Several machine learning approaches will be compared against a baseline model using suitable evaluation metrics.
+A linear regression, Random Forest, XGBoost, LightGBM and CatBoost were compared under the same cross-validation procedure. Gradient boosting models clearly outperformed the linear baseline, and the largest improvement came from adding new variables and the information contained in the listing text, captured through a language model. The final LightGBM-based model achieves a median absolute percentage error of 15.1\,\% and an $R^2$ of 0.870 on the log scale on an independent test set, and provides well-calibrated conformal prediction intervals.
 
-In addition to predictive performance, special attention will be paid to model interpretability. Techniques such as SHAP will be used to identify which variables have the greatest influence on price estimations.
-
-The project will also consider the limitations of the available data, possible biases derived from the selected sources and the ethical aspects related to data collection and processing.
+SHAP analysis shows that prices depend mainly on property size, location and the price level of the surrounding area, with differences between coastal and inland areas. The main limitation of the model lies in properties that are atypical for their area, whose price depends on information not included in the listing.
 }
 
 \begin{document}
@@ -108,7 +104,7 @@ También me interesa especialmente la posibilidad de no limitar el trabajo a la 
 
 Por último, el ámbito geográfico de Andalucía ofrece un contexto suficientemente amplio y heterogéneo como para analizar diferencias entre zonas y estudiar el comportamiento de los modelos en distintos entornos dentro de una misma comunidad autónoma.
 
-\section{Objetivos del trabajo}
+\section{Objetivos del trabajo}\label{sec:objetivos}
 
 \subsection{Objetivo principal}
 
@@ -530,7 +526,31 @@ La Figura~\ref{fig:diagrama_bloques} resume el flujo del trabajo, que se organiz
 
 \input{diagrama_bloques}
 
-Antes de empezar se fijaron cuatro requisitos que han guiado todas las decisiones posteriores. El conjunto de datos debía cubrir las ocho provincias, con un número suficiente de viviendas en cada capital, para poder estudiar las diferencias territoriales. El conjunto de prueba se reservaría desde el principio y no intervendría en ninguna decisión, de modo que la selección de variables, el ajuste de hiperparámetros y la elección del modelo se basarían siempre en validación cruzada. Todos los modelos se compararían con las mismas variables, la misma partición y las mismas métricas, expresadas en euros aunque los modelos se entrenen sobre el logaritmo del precio. Y el trabajo debía ser reproducible, con el código versionado y las semillas aleatorias fijadas.
+Antes de empezar la implementación, los objetivos del trabajo (Sección~\ref{sec:objetivos}) se tradujeron en una serie de especificaciones, es decir, condiciones concretas que el trabajo debía cumplir y que se podían comprobar. La Tabla~\ref{tab:especificaciones} las resume junto con el lugar de la memoria donde se verifica cada una. Estas especificaciones han guiado todas las decisiones posteriores.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Especificaciones del trabajo derivadas de los objetivos y comprobación de su cumplimiento.}
+\label{tab:especificaciones}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{2.6cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{3.4cm}@{}}
+\toprule
+\textbf{Ámbito} & \textbf{Especificación} & \textbf{Comprobación} \\
+\midrule
+Datos & Cubrir las ocho provincias, con al menos 100 viviendas en cada capital, y con las características estructurales, la descripción y las coordenadas de cada vivienda. & Secciones~\ref{sec:obtencion} y~\ref{sec:eda}: entre 533 y 1.641 viviendas por provincia y al menos 142 por capital. \\
+\addlinespace
+Evaluación honesta & Reservar el conjunto de prueba desde el principio; tomar todas las decisiones con validación cruzada y ajustar cualquier transformación solo con datos de entrenamiento, sin variables derivadas del precio. & Sección~\ref{subsec:particion}; partición guardada en el repositorio. \\
+\addlinespace
+Comparación homogénea & Comparar todos los modelos con las mismas variables, partición, pliegues y presupuesto de ajuste, frente a una regresión lineal de referencia. & Tabla~\ref{tab:res_modelos} y \textit{bootstrap} pareado (Tabla~\ref{tab:res_pareado}). \\
+\addlinespace
+Resultados útiles & Expresar el error en euros y en porcentaje, y acompañar cada predicción de un intervalo con una cobertura cercana a la nominal. & Secciones~\ref{sec:res_final} y~\ref{subsec:res_intervalos}. \\
+\addlinespace
+Interpretabilidad & Explicar el modelo a nivel global, de vivienda concreta y por territorios. & Secciones~\ref{sec:res_shap}, \ref{subsec:res_local} y~\ref{subsec:res_territorio}. \\
+\addlinespace
+Reproducibilidad y ética & Código versionado, semillas y versiones fijadas y flujo ejecutable de principio a fin; sin datos personales y sin publicar los anuncios extraídos. & Anexo~\ref{anx:herramientas} y Sección~\ref{sec:obtencion}. \\
+\bottomrule
+\end{tabularx}
+\end{table}
 
 \section{Obtención e integración de los datos}
 \label{sec:obtencion}
@@ -1478,6 +1498,14 @@ El código se organizó separando el trabajo que hace cada paso del análisis de
 
 Los resultados se analizan en cuatro notebooks de Jupyter, que se corresponden con las fases del trabajo: el análisis exploratorio, la comparación de modelos, la ampliación del modelo y la interpretabilidad y robustez del modelo final. Los notebooks no entrenan los modelos, sino que leen los resultados que guardan los \textit{scripts}, los analizan y generan las figuras de esta memoria. Así, cualquier figura del documento se puede rastrear hasta el notebook y los datos que la producen.
 
+\section{Convenciones y documentación del código}\label{subsec:convenciones}
+
+El código sigue las convenciones habituales de Python (PEP~8). Las funciones y variables se escriben en minúsculas con guiones bajos y con nombres descriptivos en castellano, como \texttt{cargar\_conjuntos} o \texttt{grupo\_vivienda}; las clases, con la inicial de cada palabra en mayúscula, como \texttt{CorreccionTexto} o \texttt{Predictor}; y las constantes, en mayúsculas, como \texttt{SEMILLA} o \texttt{UMBRAL\_ACIERTO}. Los parámetros que condicionan los resultados, como los umbrales de limpieza, las semillas o los espacios de búsqueda, se definen como constantes en un único lugar de cada módulo, en lugar de repetirse dentro del código.
+
+En cuanto a la documentación, cada \textit{script} empieza con un texto que explica qué hace, cómo se ejecuta, cuánto tarda y qué ficheros genera, y las funciones principales tienen su propia descripción (\textit{docstring}). El fichero \texttt{README.md} del repositorio describe el proyecto completo, las fuentes de datos, la estructura de carpetas y los comandos necesarios para reproducir cada etapa. Además, el código común, como la carga de los datos, la partición, las métricas o la construcción de los modelos, está en módulos que reutilizan todos los \textit{scripts}, de modo que una corrección se aplica en un solo sitio.
+
+El coste computacional también se tuvo en cuenta, ya que todo el trabajo debía ejecutarse en un portátil sin tarjeta gráfica. Se midió el tiempo de cada etapa, lo que orientó algunas decisiones. Por ejemplo, el ajuste de hiperparámetros de LightGBM tarda unos dos minutos y medio, frente a los más de dieciséis de CatBoost con el mismo presupuesto, y el cálculo de los \textit{embeddings} de las 6.763 descripciones pasa de unos 27 minutos con \texttt{multilingual-e5-base} a 87 con \texttt{multilingual-e5-large}, sin mejora en los resultados, lo que justificó mantener el modelo pequeño. Los resultados intermedios de cada etapa, como los \textit{embeddings}, se guardan en ficheros para no repetir los cálculos más costosos.
+
 \section{Reproducibilidad}\label{subsec:reproducibilidad}
 
 Desde el principio se buscó que cualquier persona pudiera repetir el análisis y obtener los mismos resultados. Para ello se tomaron varias medidas. Todos los procesos aleatorios, como la partición de los datos, los pliegues de la validación cruzada, la búsqueda de Optuna o el entrenamiento de los modelos, utilizan una semilla fija. La partición entre entrenamiento y prueba se guardó en un fichero que forma parte del repositorio. Los umbrales de limpieza, los espacios de búsqueda y los hiperparámetros elegidos también se guardan en ficheros, y las tablas que aparecen en esta memoria se generan a partir de ellos.
@@ -1494,7 +1522,9 @@ Como resultado del trabajo se han obtenido los siguientes productos:
     \item \textbf{Repositorio de código} \cite{aroca2026repo}, con los \textit{scripts} de extracción, integración, limpieza y modelado, la documentación necesaria para ejecutarlos y la partición de los datos.
     \item \textbf{Conjunto de datos} de 6.763 viviendas en venta en Andalucía, con sus características, su ubicación y las variables procedentes de fuentes oficiales. Se ha utilizado solo con fines académicos y no se distribuye.
     \item \textbf{Modelo final entrenado}, guardado en un fichero junto con los cuantiles necesarios para acompañar cada predicción de su intervalo, listo para estimar el precio de nuevas viviendas.
-    \item \textbf{Cuatro notebooks} de análisis, con las figuras y tablas en las que se basa esta memoria.
+    \item \textbf{Herramienta de predicción} (\texttt{predecir.py}), que estima el precio de una vivienda nueva a partir de sus características, con su intervalo de predicción y los factores que más influyen en él.
+    \item \textbf{Cuatro notebooks} de análisis, con las figuras y tablas en las que se basa esta memoria, y los \textit{scripts} de los experimentos descritos en la Sección~\ref{subsec:alternativas}.
+    \item \textbf{Panel de resultados y mapa interactivo}, publicados con GitHub Pages en \url{https://marioarocapaez.github.io/tfm-vivienda-andalucia/}. El panel resume los resultados principales del trabajo, y el mapa muestra para cada vivienda el precio real, el predicho, su intervalo y su explicación. Para respetar los aspectos éticos del trabajo, el mapa solo contiene datos anonimizados: las ubicaciones se desplazan dentro de una cuadrícula de aproximadamente un kilómetro y no se incluye el título ni el enlace de los anuncios.
     \item \textbf{Esta memoria}, que documenta el proceso y los resultados.
 \end{itemize}
 
