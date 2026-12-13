@@ -332,7 +332,7 @@ python src/experimento_clusters.py   # ~4 min
 - **Sesgo de selección:** los anuncios que perdieron la ficha de detalle son algo más baratos (mediana de 215.000 € frente a 240.000 €) y más a menudo pisos, con el mismo €/m² mediano.
 - **Casi duplicados** entre entrenamiento y prueba (misma ficha ±5 % y texto casi idéntico): 63 viviendas; sin ellas, el MdAPE pasa del 15,1 % al 15,7 %.
 
-`src/experimento_validez.py` comprueba que la corrección por texto no aprovecha el precio escrito en la descripción (embeddings recalculados con los importes tapados) y compara la validación cruzada aleatoria con una espacial, por municipio y por bloques de 20 km. Tapar los importes apenas cambia el resultado (MAE 71.552 € frente a 71.561 €; R² log 0,868 en ambos casos): no se observa una dependencia relevante de los importes detectados y tapados. En municipios no vistos el error sube (MdAPE del 15,5 % al 20,2 %; R² log de 0,868 a 0,799), sobre todo en las capitales.
+`src/experimento_validez.py` comprueba que la corrección por texto no aprovecha el precio escrito en la descripción (embeddings recalculados con los importes tapados) y compara la validación cruzada aleatoria con una espacial, por municipio y por bloques de 20 km. Tapar los importes apenas cambia el resultado (MAE 71.552 € frente a 71.561 €; R² log 0,867 en ambos casos): no se observa una dependencia relevante de los importes detectados y tapados. En municipios no vistos el error sube (MdAPE del 15,5 % al 20,2 %; R² log de 0,867 a 0,799), sobre todo en las capitales.
 
 ```bash
 python src/auditoria.py                          # segundos
