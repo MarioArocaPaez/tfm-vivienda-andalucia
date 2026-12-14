@@ -419,7 +419,7 @@ function actualizar() {
     [pc(en20, 0), "a menos de un 20 % del precio real"], [pc(cob, 0), "con el precio real dentro del intervalo"]]
     .map(([b, s]) => `<div class="kpi"><b>${b}</b><span>${s}</span></div>`).join("") : `<div class="kpi" style="grid-column:1/-1"><span>Sin viviendas con estos filtros</span></div>`;
   $("kpis-nota").innerHTML = d.length ? `Error absoluto medio: <b>${eur(mae)}</b> · precio mediano: <b>${eur(mediana(d.map(v => v[8])))}</b>.`
-    + (filtro.conj === "todos" ? " Incluye el conjunto de prueba y la validación cruzada; las métricas del TFM son las del conjunto de prueba." : "") : "";
+    + (filtro.conj === "todos" ? " Incluye los conjuntos de prueba y de entrenamiento; las métricas del TFM son las del conjunto de prueba." : "") : "";
   $("mini").innerHTML = d.length ? `${num(d.length)} viviendas <span>· error mediano ${pc(mdape)}</span>` : "Sin viviendas";
   $("limpiar").hidden = filtro.prov === "todas" && filtro.tipo === "todos" && filtro.conj === "todos";
 }
