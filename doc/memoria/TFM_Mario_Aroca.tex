@@ -618,7 +618,7 @@ La ubicación resultó muy relevante a varias escalas (Figura~\ref{fig:eda_terri
 \begin{minipage}[c]{0.51\textwidth}\centering
 \includegraphics[width=\linewidth]{figuras/eda/04_mapa_precio_m2.png}\\[2pt]{\small (b)}
 \end{minipage}
-\caption{(a) Precio mediano por m² de la capital frente al resto de la provincia. (b) Localización de las viviendas de la muestra coloreadas según su precio por m².}
+\caption{(a) Precio mediano por m² de la capital frente al resto de la provincia. (b) Localización de las viviendas de la muestra coloreadas según su precio por m², de azul (más barato) a rojo (más caro).}
 \label{fig:eda_territorio}
 \end{figure}
 
@@ -1266,6 +1266,24 @@ La Figura~\ref{fig:eda_actividad} relaciona la actividad del mercado de cada mun
 \includegraphics[width=0.8\textwidth]{figuras/eda/10_actividad_mercado.png}
 \caption{Actividad del mercado y precio mediano por m² de cada municipio. El tamaño de cada punto indica el número de viviendas de la muestra.}
 \label{fig:eda_actividad}
+\end{figure}
+
+La Figura~\ref{fig:eda_habitaciones} muestra el número de habitaciones y de baños por tipo de vivienda. Los pisos son bastante homogéneos: el 74\,\% tiene dos o tres habitaciones y el 94\,\%, uno o dos baños. Las casas son más grandes y variadas, con una mediana de cuatro habitaciones; una de cada cuatro tiene cinco o más, y casi cuatro de cada diez tienen tres baños o más.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figuras/eda/12_habitaciones_banos.png}
+\caption{Número de viviendas según sus habitaciones y sus baños, por tipo de vivienda.}
+\label{fig:eda_habitaciones}
+\end{figure}
+
+La Figura~\ref{fig:eda_superficie} completa la descripción con la superficie. La superficie mediana es de 95~m² en los pisos y de 182~m² en las casas, cuya distribución tiene además una cola larga de viviendas de más de 500~m². El precio crece con la superficie, pero con una dispersión muy grande: entre las viviendas de 90 a 110~m², el 10\,\% más barato se anuncia por menos de 85.000~€ y el 10\,\% más caro, por más de 440.000~€. Esa diferencia, a igual tamaño, es la que tienen que explicar la ubicación y el resto de características.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figuras/eda/13_superficie_precio.png}
+\caption{Distribución de la superficie por tipo de vivienda y relación entre el precio y la superficie, ambas en escala logarítmica.}
+\label{fig:eda_superficie}
 \end{figure}
 
 Por último, la Figura~\ref{fig:eda_ausentes} muestra el porcentaje de valores ausentes de cada variable. La planta y la superficie de parcela faltan en casi el 80\,\% de los casos, porque la primera solo tiene sentido en pisos y la segunda en casas, y la orientación, la antigüedad y el estado faltan en una parte importante de los anuncios.
