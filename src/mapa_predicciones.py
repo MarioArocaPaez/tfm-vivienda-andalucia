@@ -65,6 +65,7 @@ FUENTES = os.path.join(RAIZ, "docs", "fuentes")
 REPO = "https://github.com/MarioArocaPaez/tfm-vivienda-andalucia"
 EXPLICACIONES = os.path.join(SALIDA, "explicaciones_shap.csv")  # caché de las contribuciones SHAP
 N_FACTORES = 4  # factores que se muestran en la ficha de cada vivienda
+N_VECINAS = 20  # viviendas más cercanas para el precio de referencia de la zona
 TEXTO_SEMANTICO = "Descripción del anuncio"
 PALABRAS = {"atico": "ático", "inversion": "inversión", "primera linea": "primera línea", "vistas mar": "vistas al mar"}
 
@@ -159,6 +160,19 @@ def cargar():
     return df.dropna(subset=["latitud", "longitud"])
 
 
+def precio_vecinas(df, k=N_VECINAS):
+    """Precio mediano de las k viviendas más cercanas a cada una (sin contarse a sí misma).
+
+    Se calcula con las coordenadas reales, antes de desplazarlas para la versión pública,
+    y solo se publica la mediana de k viviendas, no el precio de ninguna en concreto.
+    """
+    from sklearn.neighbors import BallTree
+    coords = np.radians(df[["latitud", "longitud"]].to_numpy())
+    _, idx = BallTree(coords, metric="haversine").query(coords, k=k + 1)
+    precios = df["precio_eur"].to_numpy()
+    return np.median(precios[idx[:, 1:]], axis=1)
+
+
 def anonimizar(df, semilla=42):
     """Coordenadas a una cuadrícula de ~1 km con un desplazamiento aleatorio dentro de la celda,
     y sin título ni enlace: la vivienda no se puede localizar ni enlazar con el anuncio original."""
@@ -188,6 +202,7 @@ def registros(df):
             r.estado, str(r.titulo)[:120] if pd.notna(r.titulo) else "",  # 13, 14
             r.enlace if isinstance(r.enlace, str) else "",       # 15
             r.explicacion,                                       # 16
+            int(round(r.vecinas, -3)),                           # 17
         ])
     return salida
 
@@ -300,7 +315,13 @@ select:focus{outline:none;border-color:var(--uoc);box-shadow:0 0 0 3px var(--cia
 .leaflet-popup-tip{box-shadow:none}
 .leaflet-container a.leaflet-popup-close-button{top:10px;right:10px;color:var(--suave);font-size:22px;width:24px;height:24px}
 .ficha{padding:16px 18px 14px}
-.f-cab{padding-right:22px;margin-bottom:12px}
+.f-cab{padding-right:22px;margin-bottom:10px}
+.f-det{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px;margin:0 0 14px;padding:8px 0;border-top:1px solid var(--linea);border-bottom:1px solid var(--linea)}
+.f-det div{min-width:0}
+.f-det span{display:block;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--suave)}
+.f-det b{font-size:15px;color:var(--cuerpo);font-weight:600}
+.f-zona{display:flex;justify-content:space-between;gap:8px;font-size:13px;color:var(--suave);margin:-8px 0 14px}
+.f-zona b{color:var(--cuerpo);white-space:nowrap}
 .f-mun{font-size:19px;font-weight:700;color:var(--uoc);line-height:1.15}
 .f-prov{font-size:14px;color:var(--suave)}
 .f-precios{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--linea);border:1px solid var(--linea);margin-bottom:14px}
@@ -420,7 +441,7 @@ i.w-barra.w-resto{background:#C9CAD6}
         <div class="seg fino" id="f-conj"><button data-v="todos" class="activo">Todos</button><button data-v="1">Prueba</button><button data-v="0">Entrenamiento</button></div>
       </div>
     </div>
-    <div class="bloque nota">Modelo final: LightGBM con variables de texto, geografía y renta, más una corrección por el texto del anuncio. En el conjunto de prueba, la predicción de un modelo entrenado sin esas viviendas; en el de entrenamiento, la de validación cruzada.__NOTA__</div>
+    <div class="bloque nota">Modelo final: LightGBM con variables de texto, geografía y renta, más una corrección por el texto del anuncio. En el conjunto de prueba, la predicción de un modelo entrenado sin esas viviendas; en el de entrenamiento, la de validación cruzada. La mediana de la zona es el precio mediano de las __NVECINAS__ viviendas más cercanas.__NOTA__</div>
   </div>
 </aside>
 
@@ -429,6 +450,7 @@ const D = __DATOS__;
 const FACTORES = __FACTORES__;
 const T = __TRAMOS__;   // [10 %, 20 %, 35 %]
 const UMBRAL = __UMBRAL__;
+const N_VECINAS = __NVECINAS__;
 
 /* ---------- Formato ---------- */
 function num(v, d = 0) {
@@ -523,25 +545,26 @@ function porque([ref, resto, fs], pred) {
   };
   return `<div class="porque">
     <div class="w-tit">¿Por qué este precio?</div>
-    <div class="w-ref"><span>Vivienda media de referencia</span><b>${eur(ref)}</b></div>
+    <div class="w-ref"><span>Precio típico de la muestra</span><b>${eur(ref)}</b></div>
     <div class="w-filas">${filas.map(fila).join("")}</div>
     <div class="w-ref w-total"><span>Precio predicho</span><b>${eur(pred)}</b></div>
-    <p class="w-nota">Valores SHAP: cuánto sube o baja cada variable el precio de la vivienda media de la muestra. Los efectos se multiplican.</p>
   </div>`;
 }
 
 /* ---------- Ficha de la vivienda ---------- */
 function ficha(v) {
-  const [, , prov, mun, tipo, sup, hab, ban, real, pred, lo, hi, prueba, estado, titulo, enlace, expl] = v;
+  const [, , prov, mun, tipo, sup, hab, ban, real, pred, lo, hi, prueba, estado, titulo, enlace, expl, vecinas] = v;
   const e = err(v), cp = MODOS.precision.cats[MODOS.precision.cat(v)];
   const a0 = Math.min(lo, real, pred), b0 = Math.max(hi, real, pred), h = (b0 - a0) * 0.12 || 1;
   const min = a0 - h, max = b0 + h, r = max - min;
   const x = p => ((p - min) / r * 100).toFixed(1) + "%";
-  const chips = [sup ? `${num(sup)} m²` : null, hab != null ? `${hab} hab.` : null, ban != null ? `${ban} ${ban === 1 ? "baño" : "baños"}` : null,
-    estado && estado !== "Desconocido" ? estado : null, prueba ? "Conjunto de prueba" : "Validación cruzada"].filter(Boolean);
+  const det = [["Superficie", sup ? `${num(sup)} m²` : null], ["Habitaciones", hab], ["Baños", ban],
+    ["Estado", estado && estado !== "Desconocido" ? estado : null]].filter(([, x]) => x != null);
   return `<div class="ficha">
     <div class="f-cab"><div class="f-mun">${mun}</div><div class="f-prov">${prov} · ${tipo[0].toUpperCase() + tipo.slice(1)}</div></div>
+    <div class="f-det">${det.map(([k, x]) => `<div><span>${k}</span><b>${x}</b></div>`).join("")}</div>
     <div class="f-precios"><div><span>Precio real</span><b>${eur(real)}</b></div><div><span>Predicho</span><b>${eur(pred)}</b></div></div>
+    ${vecinas ? `<div class="f-zona"><span title="Precio mediano de las ${N_VECINAS} viviendas más cercanas">Mediana de la zona</span><b>${eur(vecinas)}</b></div>` : ""}
     <div class="f-err"><span>Diferencia de la predicción</span><span class="insignia" style="background:${cp.c};color:${cp.txt}">${sg(e)}</span></div>
     <div class="regla"><div class="eje"></div>
       <div class="int" style="left:${x(lo)};width:calc(${x(hi)} - ${x(lo)})"></div>
@@ -552,7 +575,6 @@ function ficha(v) {
       <span><i style="width:3px;height:12px;background:var(--uoc)"></i>Real${dentro(v) ? "" : " (fuera)"}</span>
       <span><i style="width:9px;height:9px;border-radius:50%;background:${cp.c}"></i>Predicho</span></div>
     ${expl ? porque(expl, pred) : ""}
-    <div class="chips">${chips.map(c => `<span>${c}</span>`).join("")}</div>
     ${titulo ? `<p class="f-tit">${titulo.replace(/</g, "&lt;")}</p>` : ""}
     ${enlace ? `<a class="f-enlace" href="${enlace}" target="_blank" rel="noopener">Ver anuncio original ↗</a>` : ""}
   </div>`;
@@ -728,6 +750,7 @@ def main():
     nombres = sorted(c for c in contrib.columns if c not in ("id_anuncio", "referencia"))
     expl = {f["id_anuncio"]: explicacion(f, nombres) for _, f in contrib.iterrows()}
     df["explicacion"] = df["id_anuncio"].map(expl)
+    df["vecinas"] = precio_vecinas(df)
     fichero, nota = FICHERO, ""
     if args.publico:
         df, fichero = anonimizar(df), FICHERO_PUBLICO
@@ -744,6 +767,7 @@ def main():
     html = (PLANTILLA.replace("__DATOS__", json.dumps(registros(df), ensure_ascii=False, separators=(",", ":")))
                      .replace("__FACTORES__", json.dumps(nombres, ensure_ascii=False))
                      .replace("__TRAMOS__", json.dumps(TRAMOS)).replace("__UMBRAL__", str(UMBRAL_ACIERTO))
+                     .replace("__NVECINAS__", str(N_VECINAS))
                      .replace("__NOTA__", nota).replace("__FUENTES__", fuentes)
                      .replace("__PANEL__", panel).replace("__ENLACES__", enlaces))
     with open(fichero, "w", encoding="utf-8") as f:
